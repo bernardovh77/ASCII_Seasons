@@ -29,6 +29,10 @@ It is a single file with no build step and no dependencies.
 You can also start on a given scene and season from the address:
 `index.html#waterfall-winter`, `index.html#tree-spring`, and so on.
 
+It's made for a PC screen. On a phone (or any window narrower than 720 px)
+the buttons are hidden and it shows just the tree, with the seasons
+changing on their own. Tapping still sends a gust of wind.
+
 ## The seasons
 
 Each season changes the sky, the moon, the tree, the ground, the particles,

@@ -23,6 +23,8 @@
   #label.show{opacity:.6}
   #hint{position:fixed;right:16px;bottom:16px;font-size:10.5px;color:rgba(233,227,211,.2);letter-spacing:.05em;pointer-events:none}
   @media (max-width:980px){#hint{display:none}}
+  body.phone #ui,body.phone #hint{display:none}
+  body.phone #label{bottom:28px}
   @media (max-width:720px){#ui{bottom:10px;gap:1px;padding:3px}#ui button{padding:7px 6px;font-size:10.5px;letter-spacing:0}#ui .sep{margin:0 2px}}
 </style>
 </head>
@@ -314,11 +316,25 @@ let TR = { x: 0, y: 0, s: 1, dir: 1 };      // where the tree stands, its size a
 let LY = {};                                // per-scene positions (props, pool, falls ...)
 let POOLR = 0;                              // first row of the pool's water
 
+// Phones get only the tree, with the seasons turning on their own and no buttons.
+let PHONE = false;
+function setPhone(on) {
+  if (on === PHONE) return;
+  PHONE = on;
+  document.body.classList.toggle('phone', on);
+  if (!on) return;
+  SCENE = 'tree'; nextScene = null; fadeDir = 0; fade = 0;
+  document.querySelectorAll('#ui button[data-scene]').forEach(b => b.classList.toggle('on', b.dataset.scene === 'tree'));
+  if (!auto) toggleAuto();
+}
+
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
   if (!W || !H) { requestAnimationFrame(resize); return; }   // not laid out yet
-  CR = Math.max(64, Math.ceil(98 * H / W)); ROWS = CR * 2;
+  setPhone(W <= 720 || (matchMedia('(pointer: coarse)').matches && W < H));
+  // on a phone the world is a little narrower, just wide enough for the tree
+  CR = Math.max(64, Math.ceil((PHONE ? 76 : 98) * H / W)); ROWS = CR * 2;
   // whole device pixels per big cell, so glyphs can be stamped straight into an image
   CHP = Math.max(6, Math.round(H * DPR / CR));
   fx.font = `${CHP}px ${FONT}`;
@@ -326,7 +342,7 @@ function resize() {
   CC = Math.ceil(W * DPR / CWP); COLS = CC * 2;
   CH = H / ROWS; CW = W / COLS;
   ASP = CW / CH; WW = COLS * ASP; CAX = 2 * ASP;
-  OY = 8 + (ROWS - 128) * 0.7; GY = Math.floor(OY + 103); GX = WW * 0.46;
+  OY = 8 + (ROWS - 128) * 0.7; GY = Math.floor(OY + 103); GX = WW * (PHONE ? 0.5 : 0.46);
   cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
   PW = CC * CWP; PH = CR * CHP;
   fg.width = PW; fg.height = PH;
@@ -371,7 +387,7 @@ function layout() {
   if (SCENE === 'tree') {
     TR = { x: GX, y: GY, s: 1, dir: 1 };
     LY = {
-      mountain: 0, moonX: Math.max(12, GX - 82), moonY: GY - 88,
+      mountain: 0, moonX: PHONE ? WW * 0.72 : Math.max(12, GX - 82), moonY: GY - (PHONE ? 122 : 88),
       snowman: GX - 60
     };
     propsAround(1);
@@ -530,6 +546,7 @@ const pick = (hsh) => hsh < E ? toKey : fromKey;
 // scene switching fades through black
 let fade = 0, fadeDir = 0, nextScene = null;
 function setScene(s) {
+  if (PHONE) return;
   if (s === SCENE && !nextScene) return;
   if (s === nextScene) return;
   nextScene = s; fadeDir = 1;
@@ -547,6 +564,7 @@ function put(c, r, code, R, G, B) {
 // ---------- particles ----------
 let parts = [];
 const acc = { snow: 0, leaf: 0, petal: 0, spray: 0 };
+const FOLIAGE = 0.6;                         // how much of the leaves and petals actually fall
 function randomLeafSpot() {
   for (let k = 0; k < 6; k++) {
     const cl = clusters[(rand() * clusters.length) | 0];
@@ -591,8 +609,8 @@ function spawn(t, extra) {
 function updateParts(dt) {
   const ws = WW / 200;
   acc.snow += P.snow * 13 * ws * dt;
-  acc.leaf += P.leafRate * 4.2 * ws * dt * clamp(P.leafAmt * 1.5, 0, 1) * TR.s;
-  acc.petal += P.petal * 4 * ws * dt;
+  acc.leaf += P.leafRate * 4.2 * ws * dt * clamp(P.leafAmt * 1.5, 0, 1) * TR.s * FOLIAGE;
+  acc.petal += P.petal * 4 * ws * dt * FOLIAGE;
   if (SCENE === 'waterfall') acc.spray += 34 * P.waterSpeed * (1 - P.frozen * 0.85) * dt;
   while (acc.snow >= 1) { acc.snow--; spawn('snow'); }
   while (acc.leaf >= 1) { acc.leaf--; spawn('leaf'); }
@@ -677,14 +695,14 @@ function update(dt) {
   }
   // leaves letting go as the canopy thins (fall -> winter)
   const drop = prevLeaf - P.leafAmt;
-  if (drop > 0) { let n = drop * 520 * (WW / 200) * TR.s; while (n-- > 0) spawn('shed'); }
+  if (drop > 0) { let n = drop * 520 * (WW / 200) * TR.s * FOLIAGE; while (n-- > 0) spawn('shed'); }
   prevLeaf = P.leafAmt;
   WIND = P.wind * (0.55 * Math.sin(T * 0.33) + 0.3 * Math.sin(T * 0.87 + 1.3) + 0.15 * Math.sin(T * 2.1 + 0.4));
   gust *= Math.exp(-dt * 0.9);
   WIND += gust * (0.9 + 0.3 * Math.sin(T * 3.1));
   if (gust > 0.05) {
-    acc.leaf += gust * dt * 26 * clamp(P.leafAmt, 0, 1) * (0.3 + P.leafRate * 0.3);
-    acc.petal += gust * dt * 22 * P.petal;
+    acc.leaf += gust * dt * 26 * clamp(P.leafAmt, 0, 1) * (0.3 + P.leafRate * 0.3) * FOLIAGE;
+    acc.petal += gust * dt * 22 * P.petal * FOLIAGE;
     acc.snow += gust * dt * 30 * P.snow;
   }
   if (auto) { autoT += dt; if (autoT > 20) setSeason(ORDER[(ORDER.indexOf(toKey) + 1) % 4]); }
