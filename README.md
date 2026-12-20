@@ -24,6 +24,7 @@ It is a single file with no build step and no dependencies.
 | `1`-`4`             | Winter, spring, summer, fall                      |
 | `←` `→`             | Previous / next season                            |
 | `Space` / **auto**  | Cycle the seasons on their own (every 20 s)       |
+| `G`                 | Swap the character sizes (see below)              |
 | Click anywhere      | A gust of wind that shakes loose leaves and snow  |
 
 You can also start on a given scene and season from the address:
@@ -64,11 +65,17 @@ water and his lantern near the edge.
 
 - `index.html` holds all the code: plain JavaScript with no libraries.
 - Each frame fills a character grid (one char and color per cell), layer by
-  layer: sky, hills, cliff, water, ground, tree, grass, lantern, particles.
-- The knight, his sword and his shield are drawn on a second grid with
-  characters twice the size, on top of the scene, so they stand out from
-  everything around them. His breath in the cold is drawn in those big
-  characters too.
+  layer: sky, hills, cliff, water, ground, tree, grass.
+- The knight, his sword and his shield use a different size of character
+  from the scene, so they stand out from everything around them. There are
+  two looks, swapped with `G`:
+  - **big scene** (the default): the scene is folded into characters twice
+    the size (each 2x2 block keeps its brightest character), and the knight
+    is drawn on top in small characters, each of his cells becoming a 2x2
+    block so he keeps his size.
+  - **big knight**: the scene in small characters, the knight, sword and
+    shield in big ones on top.
+  His breath in the cold is drawn in the knight's size of character.
 - The glyphs are drawn once into masks at startup. Each frame stamps those
   masks straight into an image buffer, which is much faster than calling
   `fillText` for every character.
