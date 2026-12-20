@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASCII Seasons - the knight's tree</title>
+<style>
+  :root{--accent:#f2b54a}
+  html,body{margin:0;height:100%;background:#040509;overflow:hidden;color:#e9e3d3;
+    font-family:"JetBrains Mono","Cascadia Mono",Consolas,Menlo,monospace}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;cursor:pointer}
+  #ui{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;
+    padding:5px;border-radius:14px;background:rgba(8,9,14,.5);border:1px solid rgba(255,255,255,.06);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);user-select:none;z-index:2;white-space:nowrap}
+  #ui button{all:unset;cursor:pointer;padding:8px 12px;border-radius:9px;font-size:12.5px;letter-spacing:.06em;
+    color:rgba(233,227,211,.45);transition:color .5s,background .5s}
+  #ui button:hover{color:rgba(240,235,222,.9)}
+  #ui button.on{color:var(--accent);background:rgba(255,255,255,.06)}
+  #ui .sep{width:1px;height:18px;background:rgba(255,255,255,.08);margin:0 4px}
+  #ui #auto.on{color:rgba(233,227,211,.95)}
+  #label{position:fixed;bottom:78px;left:0;right:0;text-align:center;font-size:12px;letter-spacing:.7em;text-indent:.7em;
+    color:var(--accent);opacity:0;transition:opacity 1.4s;pointer-events:none}
+  #label.show{opacity:.6}
+  #hint{position:fixed;right:16px;bottom:16px;font-size:10.5px;color:rgba(233,227,211,.2);letter-spacing:.05em;pointer-events:none}
+  @media (max-width:980px){#hint{display:none}}
+  @media (max-width:720px){#ui{bottom:10px;gap:1px;padding:3px}#ui button{padding:7px 6px;font-size:10.5px;letter-spacing:0}#ui .sep{margin:0 2px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label">fall</div>
+<div id="ui">
+  <button data-scene="tree" title="the old tree (T)">&#9827; tree</button>
+  <button data-scene="waterfall" title="the waterfall (W)">&#8779; waterfall</button>
+  <span class="sep"></span>
+  <button data-s="winter" title="winter (1)">&#10052; winter</button>
+  <button data-s="spring" title="spring (2)">&#10047; spring</button>
+  <button data-s="summer" title="summer (3)">&#9728; summer</button>
+  <button data-s="fall" title="fall (4)">&#10086; fall</button>
+  <span class="sep"></span>
+  <button id="auto" title="cycle the seasons on their own (space)">&#8635; auto</button>
+</div>
+<div id="hint">1-4 seasons &middot; T / W scene &middot; space auto &middot; click to push the swing</div>
+<script>
+'use strict';
+/* ==================================================================
+   ASCII Seasons
+   A cozy ASCII night: an old tree (or a waterfall), a knight on a
+   rope swing, and four seasons that change the whole scene.
+   Everything is drawn into a character grid, then onto a canvas
+   with a soft bloom.
+   ================================================================== */
+
+// ---------- small helpers ----------
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smooth = t => t * t * (3 - 2 * t);
+function hash(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, y) => vnoise(x, y) * 0.62 + vnoise(x * 2.13 + 5.3, y * 2.13 - 1.7) * 0.38;
+function mulberry(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = Math.random;
+let OR = 0, OG = 0, OB = 0;               // palette output
+function pal3(p, v) {
+  v = v < 0 ? 0 : v > 1 ? 1 : v;
+  let a, b, t;
+  if (v < 0.5) { a = p[0]; b = p[1]; t = v * 2; } else { a = p[1]; b = p[2]; t = (v - 0.5) * 2; }
+  OR = a[0] + (b[0] - a[0]) * t; OG = a[1] + (b[1] - a[1]) * t; OB = a[2] + (b[2] - a[2]) * t;
+}
+function pal2(p, v) {
+  v = v < 0 ? 0 : v > 1 ? 1 : v;
+  OR = p[0][0] + (p[1][0] - p[0][0]) * v; OG = p[0][1] + (p[1][1] - p[0][1]) * v; OB = p[0][2] + (p[1][2] - p[0][2]) * v;
+}
+function blend(a, b, t) {
+  if (typeof a === 'number') return a + (b - a) * t;
+  if (Array.isArray(a)) return a.map((v, i) => blend(v, b[i], t));
+  const o = {};
+  for (const k in a) o[k] = blend(a[k], b[k], t);
+  return o;
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+const cc = s => s.charCodeAt(0);
+
+// ---------- the seasons ----------
+// Every number here is blended smoothly when the season changes.
+const SEASONS = {
+  winter: {
+    sky: [[3, 6, 18], [16, 25, 50]], stars: 1.0, milky: 0.35, starCol: [205, 218, 255],
+    moonCol: [228, 236, 255], moonPhase: 0, moonSize: 7, moonGlow: 1,
+    hill: [70, 86, 120],
+    ground: [[38, 48, 78], [125, 140, 178], [222, 231, 250]], snowDepth: 1.4,
+    grass: 0, grassH: 0, flowers: 0,
+    leafAmt: 0, leaf: [[150, 165, 195], [205, 214, 235], [242, 246, 255]],
+    wood: [[52, 46, 56], [128, 116, 122]], branchSnow: 1,
+    rock: [[26, 30, 46], [82, 90, 114], [160, 170, 194]], moss: [215, 226, 248], mossAmt: 0,
+    water: [[28, 46, 76], [120, 160, 204], [228, 242, 255]], waterSpeed: 0.4, frozen: 0.55,
+    ambient: [0.86, 0.93, 1.12], lantern: 1.0,
+    snow: 2.4, petal: 0, leafRate: 0, firefly: 0, breath: 1,
+    snowKeep: 1, leafKeep: 0, snowman: 1, ropeFlowers: 0, wind: 1.0,
+    knight: {
+      h: [140, 156, 188], H: [214, 224, 246], v: [16, 20, 36], d: [55, 64, 92], a: [128, 144, 176], A: [206, 218, 244],
+      g: [112, 122, 152], t: [42, 64, 142], T: [222, 230, 248], b: [70, 54, 44], w: [118, 84, 56], c: [30, 40, 86],
+      p: [236, 241, 255], s: [205, 58, 62], n: [242, 246, 255], f: [255, 150, 190], F: [255, 230, 120], l: [90, 170, 80],
+      k: [120, 170, 235], y: [255, 190, 70]
+    }
+  },
+  spring: {
+    sky: [[12, 8, 28], [62, 36, 72]], stars: 0.6, milky: 0.2, starCol: [255, 222, 240],
+    moonCol: [255, 236, 246], moonPhase: 0.62, moonSize: 5.5, moonGlow: 0.6,
+    hill: [46, 34, 66],
+    ground: [[20, 48, 26], [70, 140, 66], [160, 215, 125]], snowDepth: 0,
+    grass: 1, grassH: 3.2, flowers: 1,
+    leafAmt: 0.84, leaf: [[118, 42, 84], [236, 134, 176], [255, 228, 240]],
+    wood: [[48, 32, 32], [118, 86, 74]], branchSnow: 0,
+    rock: [[30, 26, 32], [92, 84, 90], [156, 146, 148]], moss: [110, 192, 90], mossAmt: 1,
+    water: [[16, 46, 76], [68, 148, 200], [205, 238, 255]], waterSpeed: 1, frozen: 0,
+    ambient: [1.05, 0.95, 1.04], lantern: 0.6,
+    snow: 0, petal: 2.4, leafRate: 0, firefly: 0.18, breath: 0,
+    snowKeep: 0, leafKeep: 0, snowman: 0, ropeFlowers: 1, wind: 0.8,
+    knight: {
+      h: [170, 175, 186], H: [228, 228, 238], v: [22, 20, 30], d: [70, 70, 86], a: [160, 165, 178], A: [222, 222, 234],
+      g: [140, 140, 156], t: [70, 136, 82], T: [246, 216, 96], b: [92, 66, 46], w: [132, 92, 60], c: [54, 104, 70],
+      p: [246, 140, 186], s: [240, 150, 190], n: [242, 246, 255], f: [255, 150, 192], F: [255, 232, 120], l: [96, 182, 84],
+      k: [120, 170, 235], y: [255, 190, 70]
+    }
+  },
+  summer: {
+    sky: [[2, 8, 18], [8, 32, 44]], stars: 1.25, milky: 1, starCol: [222, 240, 255],
+    moonCol: [255, 246, 216], moonPhase: 0.4, moonSize: 5.5, moonGlow: 0.7,
+    hill: [14, 40, 38],
+    ground: [[10, 36, 18], [40, 110, 46], [118, 186, 84]], snowDepth: 0,
+    grass: 1, grassH: 5.6, flowers: 0.28,
+    leafAmt: 1.0, leaf: [[14, 58, 28], [54, 146, 60], [178, 228, 112]],
+    wood: [[40, 30, 24], [104, 78, 56]], branchSnow: 0,
+    rock: [[26, 28, 26], [86, 90, 80], [152, 152, 136]], moss: [72, 164, 72], mossAmt: 1,
+    water: [[8, 50, 64], [44, 164, 176], [190, 252, 242]], waterSpeed: 1.05, frozen: 0,
+    ambient: [0.95, 1.05, 1.0], lantern: 0.5,
+    snow: 0, petal: 0, leafRate: 0.12, firefly: 1.0, breath: 0,
+    snowKeep: 0, leafKeep: 0, snowman: 0, ropeFlowers: 0.35, wind: 0.6,
+    knight: {
+      h: [196, 190, 176], H: [240, 234, 218], v: [20, 20, 26], d: [80, 76, 66], a: [186, 180, 166], A: [236, 230, 212],
+      g: [150, 145, 130], t: [56, 116, 188], T: [255, 216, 82], b: [96, 70, 46], w: [140, 100, 66], c: [50, 86, 152],
+      p: [255, 206, 72], s: [240, 150, 60], n: [242, 246, 255], f: [255, 150, 192], F: [255, 232, 120], l: [96, 182, 84],
+      k: [110, 168, 240], y: [255, 192, 70]
+    }
+  },
+  fall: {
+    sky: [[6, 4, 3], [32, 18, 10]], stars: 0.95, milky: 0.4, starCol: [255, 236, 204],
+    moonCol: [255, 192, 112], moonPhase: 0, moonSize: 8, moonGlow: 1,
+    hill: [52, 30, 16],
+    ground: [[46, 22, 7], [150, 80, 20], [232, 162, 62]], snowDepth: 0,
+    grass: 0.25, grassH: 1.5, flowers: 0,
+    leafAmt: 0.9, leaf: [[104, 54, 8], [216, 150, 40], [255, 236, 166]],
+    wood: [[44, 28, 16], [118, 80, 46]], branchSnow: 0,
+    rock: [[34, 24, 18], [102, 80, 62], [168, 142, 112]], moss: [196, 132, 48], mossAmt: 0.7,
+    water: [[12, 32, 40], [58, 116, 126], [236, 214, 164]], waterSpeed: 0.9, frozen: 0,
+    ambient: [1.1, 0.98, 0.84], lantern: 1.0,
+    snow: 0, petal: 0, leafRate: 2.4, firefly: 0, breath: 0.35,
+    snowKeep: 0, leafKeep: 1, snowman: 0, ropeFlowers: 0, wind: 1.1,
+    knight: {
+      h: [176, 140, 96], H: [236, 206, 156], v: [26, 15, 8], d: [80, 55, 30], a: [166, 130, 86], A: [232, 200, 148],
+      g: [130, 96, 60], t: [152, 40, 35], T: [242, 186, 70], b: [80, 50, 30], w: [130, 86, 50], c: [126, 35, 30],
+      p: [236, 116, 46], s: [226, 126, 40], n: [242, 246, 255], f: [255, 150, 192], F: [255, 232, 120], l: [242, 172, 52],
+      k: [120, 170, 235], y: [255, 190, 70]
+    }
+  }
+};
+const ACCENT = { winter: '#bcd4ff', spring: '#ffb3d1', summer: '#b8f07a', fall: '#f2b54a' };
+const LEAFCH = { winter: '', spring: '*o@&%8+*o', summer: '#%&@WMwm8', fall: 'aAvVxXyY%&#' };
+const GROUNDCH = { winter: '~-_.=:', spring: ",.;:'`", summer: ",.;:'\"", fall: '~^,.%&' };
+const ORDER = ['winter', 'spring', 'summer', 'fall'];
+
+// ---------- sprites ----------
+// The knight, sitting on his swing. One cell per character; '.' is empty.
+//  p plume  h/H helm  v visor  d shadow  a/A armor  g gauntlet  t/T tabard
+//  c cloak  b belt & boots  w plank
+const KNIGHT = [
+  '.............pp.............',
+  '............pppp............',
+  '.............pp.............',
+  '...........hhhhhh...........',
+  '..........hHHhhhhh..........',
+  '.........hHhhhhhhhh.........',
+  '.........hvvvvvvvvh.........',
+  '.........hhhhvvhhhh.........',
+  '.........hhhhhhhhhh.........',
+  '..........dhhhhhhd..........',
+  '.g.......aAaddddaAa.......g.',
+  '.gaaaaaaaAAaattaaAAaaaaaaag.',
+  '.gaaaaaaAAattTTttaAAaaaaaag.',
+  '......aaAAattTTttaAAaa......',
+  '.....cdaaattTTTTttaaadc.....',
+  '.....cccaattTTTTttaaccc.....',
+  '....ccccdattttttttadcccc....',
+  '....ccccbbbbbbbbbbbbcccc....',
+  '...ccccaaaAAaaaaAAaaacccc...',
+  'wwwwwwwaaaaaaddaaaaaawwwwwww',
+  'wwwwwwwdAAAad..dAAAadwwwwwww',
+  '........aaaa....aaaa........',
+  '........aAaa....aaAa........',
+  '........aAaa....aaAa........',
+  '........daad....daad........',
+  '.......bbbbb....bbbbb.......',
+  '.......bbbbbb..bbbbbb.......'
+];
+const KW = 28, KH = KNIGHT.length;
+function overlay(rows) {                 // sparse row map -> full grid
+  const g = [];
+  for (let i = 0; i < KH; i++) g.push(rows[i] || '.'.repeat(KW));
+  return g;
+}
+const SCARF = {
+  9: '..........ssssssss..........',
+  10: '...........ssssss...........',
+  11: '..............ss............',
+  12: '..............sss...........',
+  13: '...............ss...........'
+};
+// seasonal touches on the knight: snow & a knitted scarf, a flower crown,
+// a little bluebird on his helm, an autumn scarf with a stray leaf
+const OVL = {
+  winter: overlay(Object.assign({ 3: '...........nnnnnn...........' }, SCARF)),
+  spring: overlay({ 3: '..........FflfFlfF..........' }),
+  summer: overlay({ 1: '................ky..........', 2: '...............kk...........' }),
+  fall: overlay(Object.assign({ 4: '...............l............' }, SCARF))
+};
+const KCH = {
+  h: '#%#', H: '@', v: '=-', d: '+', a: '#%', A: '@', g: '@', t: 'xX', T: '*', b: '=', w: '=', c: '%X',
+  p: '~}', s: '#8', n: 'o*', f: '*', F: 'o', l: '&', k: '@', y: '>'
+};
+const METAL = { h: 1, H: 1, a: 1, A: 1, g: 1, d: 1 };
+
+function sprite(art, mat, mats) { return { w: mat[0].length, h: mat.length, art, mat, mats }; }
+const SWORD = sprite(
+  ['  .-.  ', '  (_)  ', '   H   ', '   H   ', 'o==#==o', '  | |  ', '  | |  ', '  | |  ', '  | |  '],
+  ['..yyy..', '..yyy..', '...l...', '...l...', 'yyyyyyy', '..sSs..', '..sSs..', '..sSs..', '..sSs..'],
+  { y: { ch: '#', col: [224, 182, 84] }, l: { ch: 'H', col: [118, 74, 42] }, s: { ch: '|', col: [168, 178, 200] }, S: { ch: ':', col: [226, 232, 244] } }
+);
+const SHIELD = sprite(
+  ['         ', '         ', '         ', '         ', '         ', '         ', '         ', '         ', '         '],
+  ['eeeeeeeee', 'errrYuuue', 'errrYuuue', 'eYYYYYYYe', 'errrYuuue', '.errYuue.', '..erYue..', '...eYe...', '....e....'],
+  { e: { ch: '#', col: [110, 104, 100] }, r: { ch: '%X', col: [150, 38, 36] }, u: { ch: '%X', col: [44, 66, 140] }, Y: { ch: '+', col: [232, 190, 86] } }
+);
+const SNOWMAN = sprite(
+  ['   ___   ', '  _|_|_  ', '  (o>o)  ', '  (~~~)  ', '\\-(   )-/', ' (  *  ) ', '(   *   )', '(       )', ' `-----\' '],
+  ['...kkk...', '..kkkkk..', '..WkNkW..', '..WsssW..', 'bbWWWWWbb', '.WWWkWWW.', 'WWWWkWWWW', 'WWWWWWWWW', '.WWWWWWW.'],
+  { k: { ch: '#', col: [40, 42, 56] }, W: { ch: '@%&8', col: [222, 232, 252] }, N: { ch: '>', col: [255, 140, 40] }, s: { ch: '~', col: [205, 58, 62] }, b: { ch: '-', col: [120, 84, 54] } }
+);
+const LANTERN = sprite(
+  ['  |  ', ' /^\\ ', '|[ ]|', '|[ ]|', ' \\_/ '],
+  ['..m..', '.mmm.', 'mgfgm', 'mgfgm', '.mmm.'],
+  { m: { ch: '#', col: [92, 78, 62] }, g: { ch: '[', col: [255, 156, 64] }, f: { ch: '*oO@', col: [255, 214, 120] } }
+);
+
+// ---------- canvas & grid ----------
+const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
+const fg = document.createElement('canvas'), fx = fg.getContext('2d');
+const gl = document.createElement('canvas'), glx = gl.getContext('2d');
+const gl2 = document.createElement('canvas'), glx2 = gl2.getContext('2d');
+const FONT = '"JetBrains Mono","Cascadia Mono",Consolas,Menlo,"Courier New",monospace';
+const NONE = 1e9;
+
+let W = 0, H = 0, DPR = 1, COLS = 0, ROWS = 0, CW = 0, CH = 0, ASP = 0.6, WW = 0, OY = 0, GX = 0, GY = 0, N = 0;
+let CWP = 4, CHP = 8, PW = 0, PH = 0, img = null, buf32 = null;
+const glyphOff = [], glyphA = [];            // per character: pixel offsets and coverage
+
+// draw every printable character once, white, and keep its coverage mask
+function buildGlyphs() {
+  const oc = document.createElement('canvas');
+  oc.width = CWP; oc.height = CHP;
+  const o = oc.getContext('2d', { willReadFrequently: true });
+  o.font = `${CHP}px ${FONT}`; o.textBaseline = 'top'; o.fillStyle = '#fff';
+  for (let code = 32; code < 127; code++) {
+    o.clearRect(0, 0, CWP, CHP);
+    o.fillText(String.fromCharCode(code), 0, 0);
+    const d = o.getImageData(0, 0, CWP, CHP).data;
+    const offs = [], al = [];
+    for (let y = 0; y < CHP; y++) for (let x = 0; x < CWP; x++) {
+      const a = d[(y * CWP + x) * 4 + 3];
+      if (a > 10) { offs.push(y * PW + x); al.push(Math.min(255, a * 1.15)); }
+    }
+    glyphOff[code] = Int32Array.from(offs); glyphA[code] = Uint8Array.from(al);
+  }
+}
+let chB, rB, gB, bB, dens, lite, woodM, surf, baseSurf, leafPile, snowPile, cliffTop, isPool;
+let rockB, rockC, rockF;                    // the cliff's stone texture, built once per layout
+let leafList = [], woodList = [];
+let stars = [], branches = [], clusters = [];
+
+// scene layout
+let SCENE = 'tree';
+let TR = { x: 0, y: 0, s: 1, dir: 1 };      // where the tree stands, its size and which way it faces
+let LY = {};                                // per-scene positions (props, pool, falls ...)
+let POOLR = 0;                              // first row of the pool's water
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  ROWS = Math.max(128, Math.ceil(196 * H / W));
+  // whole device pixels per cell, so glyphs can be stamped straight into an image
+  CHP = Math.max(4, Math.round(H * DPR / ROWS));
+  fx.font = `${CHP}px ${FONT}`;
+  CWP = Math.max(2, Math.round(fx.measureText('M').width));
+  COLS = Math.ceil(W * DPR / CWP);
+  CH = H / ROWS; CW = W / COLS;
+  ASP = CW / CH; WW = COLS * ASP;
+  OY = 8 + (ROWS - 128) * 0.7; GY = Math.floor(OY + 103); GX = WW * 0.46;
+  cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+  PW = COLS * CWP; PH = ROWS * CHP;
+  fg.width = PW; fg.height = PH;
+  img = fx.createImageData(PW, PH); buf32 = new Uint32Array(img.data.buffer);
+  buildGlyphs();
+  gl.width = Math.ceil(W / 4); gl.height = Math.ceil(H / 4);
+  gl2.width = Math.ceil(W / 10); gl2.height = Math.ceil(H / 10);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  N = COLS * ROWS;
+  chB = new Uint8Array(N); rB = new Float32Array(N); gB = new Float32Array(N); bB = new Float32Array(N);
+  dens = new Float32Array(N); lite = new Float32Array(N); woodM = new Uint8Array(N);
+  surf = new Float32Array(COLS); baseSurf = new Float32Array(COLS);
+  cliffTop = new Float32Array(COLS); isPool = new Uint8Array(COLS);
+  rockB = new Float32Array(N); rockC = new Uint8Array(N); rockF = new Uint8Array(N);
+  leafPile = new Float32Array(COLS); snowPile = new Float32Array(COLS);
+  parts = [];
+  layout();
+  settle(80);
+}
+
+// build everything that depends on the scene and the screen size
+function layout() {
+  cliffTop.fill(NONE); isPool.fill(0);
+  if (SCENE === 'tree') {
+    TR = { x: GX, y: GY, s: 1, dir: 1 };
+    LY = {
+      mountain: 0, moonX: Math.max(12, GX - 82), moonY: GY - 88,
+      shield: { x: GX - 7.6, th: 0.16 }, sword: { x: GX + 54, th: -0.05 }, snowman: GX - 60
+    };
+    for (let c = 0; c < COLS; c++) {
+      const x = (c + 0.5) * ASP;
+      baseSurf[c] = GY + 0.7 * Math.sin(x * 0.045 + 1) + 0.45 * Math.sin(x * 0.13 + 2.2);
+    }
+  } else {
+    const poolL = WW * 0.08, poolR = WW * 0.71, cliffR = WW * 0.5;
+    const wfL = WW * 0.245, wfR = WW * 0.35;
+    POOLR = GY - 7;
+    TR = { x: WW * 0.8, y: POOLR - 1.5, s: 0.84, dir: -1 };
+    LY = {
+      mountain: 1, moonX: WW * 0.52, moonY: GY - 92,
+      poolL, poolR, cliffR, wfL, wfR,
+      shield: { x: TR.x + 6.6, th: -0.16 }, sword: { x: poolR + 5, th: 0.05 }, snowman: TR.x + 25
+    };
+    for (let c = 0; c < COLS; c++) {
+      const x = (c + 0.5) * ASP;
+      baseSurf[c] = TR.y + 0.5 * Math.sin(x * 0.07 + 1) + 0.35 * Math.sin(x * 0.19 + 2.2);
+      if (x >= poolL && x <= poolR) isPool[c] = 1;
+      if (x <= cliffR) {
+        // a tall rock wall, highest on the left, stepping down to the right,
+        // with a notch where the water spills over
+        let top = GY - 92 + 16 * (x / cliffR) + 9 * (fbm(x * 0.05, 4.4) - 0.5) + 2.5 * (vnoise(x * 0.4, 8.8) - 0.5);
+        top = Math.floor(top / 2.5) * 2.5 + (x % 7) * 0.08;
+        const mid = (wfL + wfR) / 2, half = (wfR - wfL) / 2 + 5;
+        const dn = Math.abs(x - mid) / half;
+        if (dn < 1) top = Math.max(top, GY - 78) + 3 * (1 - dn * dn);
+        const drop = (x - (cliffR - 30)) / 30;
+        if (drop > 0) top += Math.floor((drop * drop * 75 + 6 * (vnoise(x * 0.3, 2.1) - 0.5)) / 3) * 3;
+        if (top < POOLR - 1) cliffTop[c] = top;
+      }
+    }
+    // the lip of the falls, where the water leaves the rock
+    let lip = NONE;
+    for (let c = Math.floor(wfL / ASP); c <= wfR / ASP; c++) lip = Math.min(lip, cliffTop[c]);
+    LY.wfTop = lip;
+    buildRock();
+  }
+  makeStars();
+  buildTree();
+}
+
+function makeStars() {
+  stars = [];
+  const r = mulberry(42);
+  const top = GY - 8;
+  const n = Math.floor(COLS * top * 0.016);
+  for (let i = 0; i < n; i++) stars.push({ c: Math.floor(r() * COLS), r: Math.floor(r() * top), b: 0.25 + r() * r() * 0.9, sp: 0.5 + r() * 2.5, ph: r() * 7, band: 0 });
+  // a soft milky band, mostly visible in summer
+  for (let i = 0; i < COLS * 5; i++) {
+    const u = r();
+    const g = (r() + r() + r() - 1.5) * 9;
+    const x = u * WW, y = OY + 6 + (1 - u) * 46 + g;
+    if (y < 0 || y > top) continue;
+    stars.push({ c: Math.floor(x / ASP), r: Math.floor(y), b: 0.15 + r() * 0.45, sp: 0.4 + r() * 2, ph: r() * 7, band: 1 });
+  }
+}
+
+// ---------- the tree ----------
+// Built once in its own coordinates (base of the trunk at 0,0, up is -y),
+// then placed with TR (position, scale, facing) every frame.
+const CAN_Y = -70, CAN_RX = 64, CAN_RY = 28;
+function limbY(x) { const u = clamp((x - 2) / 44, 0, 1); return -42 - u * 6 - Math.sin(Math.PI * u) * 1.5; }
+const PIVOT_X = 33, LANTERN_X = 15;
+const tx = x => TR.x + TR.dir * TR.s * x;
+const ty = y => TR.y + TR.s * y;
+
+function buildTree() {
+  const rnd = mulberry(20261219);
+  branches = []; clusters = [];
+  const inDome = (x, y, m) => { const u = x / CAN_RX, v = (y - CAN_Y) / CAN_RY; return u * u + v * v < m; };
+  // roots
+  for (const s of [-1, 1]) branches.push([{ x: s * 1.5, y: 0.4, w: 3 }, { x: s * 5, y: 1.1, w: 1.8 }, { x: s * 9.5, y: 1.5, w: 0.7 }]);
+  // trunk
+  const trunk = [];
+  for (let i = 0; i <= 16; i++) {
+    const f = i / 16;
+    trunk.push({ x: Math.sin(f * Math.PI * 1.2) * 1.4, y: 1 - f * 51, w: 7 - 3.4 * f + (f < 0.1 ? 2.2 * (1 - f / 0.1) : 0) });
+  }
+  branches.push(trunk);
+  function grow(x, y, a, len, w, depth) {
+    const n = Math.max(2, Math.round(len / 2.5));
+    const pts = [{ x, y, w }];
+    let cx = x, cy = y;
+    const curl = (rnd() - 0.5) * 0.1;
+    for (let i = 1; i <= n; i++) {
+      a += curl + (rnd() - 0.5) * 0.22;
+      a += (-Math.PI / 2 - a) * 0.03;
+      cx += Math.cos(a) * len / n; cy += Math.sin(a) * len / n;
+      pts.push({ x: cx, y: cy, w: Math.max(0.35, w * (1 - 0.35 * i / n)) });
+      if (!inDome(cx, cy, 1.0)) break;
+    }
+    branches.push(pts);
+    const e = pts[pts.length - 1];
+    if (depth > 0 && inDome(e.x, e.y, 0.92)) {
+      const k = rnd() < 0.4 ? 3 : 2;
+      for (let j = 0; j < k; j++) {
+        const sp = (j - (k - 1) / 2) * (0.55 + rnd() * 0.3) + (rnd() - 0.5) * 0.25;
+        grow(e.x, e.y, a + sp, len * (0.66 + rnd() * 0.14), e.w * 0.8, depth - 1);
+      }
+      if (depth >= 2 && rnd() < 0.6) {
+        const m = pts[Math.floor(pts.length * 0.55)];
+        grow(m.x, m.y, a + (rnd() < 0.5 ? -1 : 1) * (0.9 + rnd() * 0.4), len * 0.5, m.w * 0.6, depth - 2);
+      }
+    } else {
+      clusters.push({ x: e.x, y: e.y, r: 5.5 + rnd() * 4, s: rnd() * 100 });
+    }
+    if (depth <= 1) { const m = pts[Math.floor(pts.length / 2)]; clusters.push({ x: m.x, y: m.y, r: 5 + rnd() * 3, s: rnd() * 100 }); }
+  }
+  const t0 = trunk[trunk.length - 1].x;
+  for (const o of [-1.15, -0.6, -0.12, 0.38, 0.95]) grow(t0 + o * 1.5, -50 + Math.abs(o) * 2, -Math.PI / 2 + o, 22 + rnd() * 5, 3.2, 4);
+  grow(-1.5, -40, -Math.PI + 0.55, 26, 2.6, 3);
+  // the swing limb, built by hand so the rope point is known
+  const limb = [];
+  for (let x = 1; x <= 47; x += 3) limb.push({ x, y: limbY(x), w: 3 - 2 * clamp((x - 1) / 46, 0, 1) });
+  branches.push(limb);
+  grow(20, limbY(20), -Math.PI / 2 + 0.35, 14, 1.2, 2);
+  grow(40, limbY(40), -Math.PI / 2 + 0.6, 10, 0.9, 1);
+  // fill the dome with leaf clusters
+  for (let i = 0; i < 80; i++) {
+    let u, v;
+    do { u = rnd() * 2 - 1; v = rnd() * 2 - 1; } while (u * u + v * v > 1 || v > 0.62);
+    clusters.push({ x: u * CAN_RX * 0.9, y: CAN_Y + v * CAN_RY, r: 6.5 + rnd() * 5, s: rnd() * 100 });
+  }
+  // a drooping fringe along the bottom
+  for (let i = 0; i < 28; i++) {
+    const u = rnd() * 1.9 - 0.95;
+    clusters.push({ x: u * CAN_RX * 0.95, y: CAN_Y + CAN_RY * (0.45 + rnd() * 0.3) * Math.sqrt(1 - u * u * 0.5), r: 4.5 + rnd() * 3.5, s: rnd() * 100 });
+  }
+}
+
+// ---------- season state ----------
+let toKey = 'fall', fromKey = 'fall', E = 1, kRaw = 1;
+let fromP = clone(SEASONS.fall), P = clone(SEASONS.fall);
+let auto = false, autoT = 0;
+const label = document.getElementById('label');
+let labelTimer = 0;
+function showLabel(text) {
+  label.textContent = text;
+  label.classList.add('show');
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(() => label.classList.remove('show'), 2600);
+}
+function setSeason(key) {
+  if (!SEASONS[key] || key === toKey) return;
+  fromP = clone(P);
+  fromKey = E > 0.5 ? toKey : fromKey;
+  toKey = key; kRaw = 0; E = 0; autoT = 0;
+  document.querySelectorAll('#ui button[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === key));
+  document.documentElement.style.setProperty('--accent', ACCENT[key]);
+  showLabel(key);
+}
+const pick = (hsh) => hsh < E ? toKey : fromKey;
+
+// scene switching fades through black
+let fade = 0, fadeDir = 0, nextScene = null;
+function setScene(s) {
+  if (s === SCENE && !nextScene) return;
+  if (s === nextScene) return;
+  nextScene = s; fadeDir = 1;
+  document.querySelectorAll('#ui button[data-scene]').forEach(b => b.classList.toggle('on', b.dataset.scene === s));
+}
+
+// ---------- buffers ----------
+function put(c, r, code, R, G, B) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return -1;
+  const i = r * COLS + c;
+  chB[i] = code; rB[i] = R; gB[i] = G; bB[i] = B;
+  return i;
+}
+const putW = (wx, wy, code, R, G, B) => put(Math.floor(wx / ASP), Math.floor(wy), code, R, G, B);
+
+// ---------- particles ----------
+let parts = [];
+const acc = { snow: 0, leaf: 0, petal: 0, spray: 0 };
+function randomLeafSpot() {
+  for (let k = 0; k < 6; k++) {
+    const cl = clusters[(rand() * clusters.length) | 0];
+    const a = rand() * 6.283, d = Math.sqrt(rand()) * cl.r * 0.7;
+    const x = tx(cl.x) + Math.cos(a) * d * TR.s, y = ty(cl.y) + Math.sin(a) * d * TR.s;
+    if (y < ty(CAN_Y + CAN_RY)) return [x, y];
+  }
+  return [TR.x + (rand() - 0.5) * CAN_RX * 1.6 * TR.s, ty(CAN_Y) + rand() * CAN_RY * TR.s];
+}
+function spawn(t, extra) {
+  if (parts.length > 1800) return;
+  const p = { t, age: 0, ph: rand() * 7, f: 0.8 + rand() * 1.6, max: 60 };
+  if (t === 'snow') {
+    p.x = rand() * WW * 1.3 - WW * 0.15; p.y = -1 - rand() * 3;
+    const s = rand();
+    p.ch = s < 0.45 ? 46 : s < 0.82 ? 42 : s < 0.93 ? 43 : 111;
+    p.vy = p.ch === 46 ? 3 + rand() * 2.5 : 4.5 + rand() * 3;
+    const b = 0.7 + rand() * 0.3; p.col = [230 * b, 238 * b, 255 * b];
+  } else if (t === 'leaf' || t === 'shed') {
+    [p.x, p.y] = randomLeafSpot();
+    p.vy = 2.4 + rand() * 2.6;
+    pal3(P.leaf, 0.35 + rand() * 0.6); p.col = [OR, OG, OB];
+    p.t = 'leaf';
+  } else if (t === 'petal') {
+    if (rand() < 0.75 && P.leafAmt > 0.3) [p.x, p.y] = randomLeafSpot();
+    else { p.x = rand() * WW; p.y = OY - 2; }
+    p.vy = 1.6 + rand() * 1.8;
+    pal3([[236, 134, 176], [255, 190, 215], [255, 240, 246]], rand()); p.col = [OR, OG, OB];
+  } else if (t === 'firefly') {
+    if (SCENE === 'waterfall' && rand() < 0.5) { p.x = LY.poolL + rand() * (LY.poolR - LY.poolL); p.y = POOLR - 2 - rand() * 18; }
+    else { p.x = TR.x + (rand() - 0.5) * 150 * TR.s; p.y = TR.y - 2 - rand() * 36; }
+    p.max = 6 + rand() * 9;
+  } else if (t === 'puff') {
+    p.x = extra[0]; p.y = extra[1]; p.max = 1.8; p.ch = 126;
+  } else if (t === 'spray') {
+    p.x = LY.wfL + rand() * (LY.wfR - LY.wfL); p.y = POOLR - 0.5;
+    p.vx = (rand() - 0.5) * 9; p.vy = -(3 + rand() * 7); p.max = 3;
+    p.ch = cc(".'`o,"[(rand() * 5) | 0]);
+  }
+  parts.push(p);
+}
+function updateParts(dt) {
+  const ws = WW / 200;
+  acc.snow += P.snow * 13 * ws * dt;
+  acc.leaf += P.leafRate * 4.2 * ws * dt * clamp(P.leafAmt * 1.5, 0, 1) * TR.s;
+  acc.petal += P.petal * 4 * ws * dt;
+  if (SCENE === 'waterfall') acc.spray += 34 * P.waterSpeed * (1 - P.frozen * 0.85) * dt;
+  while (acc.snow >= 1) { acc.snow--; spawn('snow'); }
+  while (acc.leaf >= 1) { acc.leaf--; spawn('leaf'); }
+  while (acc.petal >= 1) { acc.petal--; spawn('petal'); }
+  while (acc.spray >= 1) { acc.spray--; spawn('spray'); }
+  let ff = 0;
+  for (const p of parts) if (p.t === 'firefly') ff++;
+  if (ff < P.firefly * 34 * ws && rand() < 0.3) spawn('firefly');
+  if (P.breath > 0.05 && rand() < dt * 0.32 * P.breath && swingInfo) spawn('puff', swingInfo.visor);
+
+  const out = [];
+  for (const p of parts) {
+    p.age += dt;
+    if (p.t === 'snow') {
+      p.x += (WIND * 2.6 + Math.sin(T * p.f + p.ph) * 0.9) * dt; p.y += p.vy * dt;
+    } else if (p.t === 'leaf') {
+      const s = T * p.f + p.ph;
+      p.x += (WIND * 4 + Math.sin(s) * 2.3) * dt; p.y += (p.vy + Math.cos(s * 1.3) * 1.3) * dt;
+      p.ch = cc('/-\\|'[((Math.floor(s * 1.7) % 4) + 4) % 4]);
+    } else if (p.t === 'petal') {
+      const s = T * p.f + p.ph;
+      p.x += (WIND * 3.4 + 1 + Math.sin(s) * 2) * dt; p.y += (p.vy + Math.cos(s * 1.6) * 1.1) * dt;
+      p.ch = cc("'`,.~"[((Math.floor(s * 1.3) % 5) + 5) % 5]);
+    } else if (p.t === 'firefly') {
+      p.x += ((vnoise(p.ph * 9, T * 0.45) - 0.5) * 8 + WIND * 0.6) * dt;
+      p.y += (vnoise(p.ph * 9 + 17, T * 0.45) - 0.5) * 5.5 * dt;
+    } else if (p.t === 'puff') {
+      p.y -= 1.7 * dt; p.x += (0.7 + WIND) * dt;
+    } else if (p.t === 'spray') {
+      p.vy += 15 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    } else if (p.t === 'float') {
+      p.x += (0.8 + WIND * 0.6) * dt;
+      p.y = POOLR + 0.3 + Math.sin(T * 2 + p.ph) * 0.3;
+    }
+    let alive = p.age < p.max && p.x > -25 && p.x < WW + 25 && p.y < ROWS + 2;
+    if (p.t === 'spray' && p.vy > 0 && p.y > POOLR + 0.5) alive = false;
+    if (p.t === 'float' && (p.x > LY.poolR - 1)) alive = false;
+    if (alive && (p.t === 'snow' || p.t === 'leaf' || p.t === 'petal')) {
+      const c = Math.floor(p.x / ASP);
+      if (c >= 0 && c < COLS) {
+        const top = surf[c] - (p.t === 'leaf' ? leafPile[c] : 0);
+        if (p.y >= top) {
+          alive = false;
+          const water = isPool[c] && cliffTop[c] >= NONE;
+          if (water) {
+            // leaves and petals float away on the pool
+            if (p.t !== 'snow' && P.frozen < 0.3) { p.t = 'float'; p.age = 0; p.max = 7 + rand() * 6; p.ch = p.t === 'float' ? 126 : p.ch; alive = true; }
+          } else if (p.t === 'snow') {
+            snowPile[c] = Math.min(2.4, snowPile[c] + 0.03);
+            if (c > 0) snowPile[c - 1] = Math.min(2.4, snowPile[c - 1] + 0.012);
+            if (c < COLS - 1) snowPile[c + 1] = Math.min(2.4, snowPile[c + 1] + 0.012);
+          } else if (p.t === 'leaf' && P.leafKeep > 0.3) {
+            leafPile[c] = Math.min(2.2, leafPile[c] + 0.09);
+            if (c > 0) leafPile[c - 1] = Math.min(2.2, leafPile[c - 1] + 0.03);
+            if (c < COLS - 1) leafPile[c + 1] = Math.min(2.2, leafPile[c + 1] + 0.03);
+          }
+        }
+      }
+    }
+    if (alive) out.push(p);
+  }
+  parts = out;
+  for (let c = 0; c < COLS; c++) {
+    snowPile[c] = Math.max(0, snowPile[c] - dt * 0.22 * (1 - P.snowKeep));
+    leafPile[c] = Math.max(0, leafPile[c] - dt * 0.16 * (1 - P.leafKeep));
+  }
+}
+
+// ---------- the swing ----------
+let swA = 0.16, swPhase = 0, swingInfo = null;
+function push() { swA = Math.min(0.55, swA + 0.16); }
+
+// ---------- main update ----------
+let T = 0, WIND = 0, prevLeaf = P.leafAmt;
+function update(dt) {
+  T += dt;
+  if (kRaw < 1) {
+    kRaw = Math.min(1, kRaw + dt / 3.4);
+    E = smooth(kRaw);
+    P = blend(fromP, SEASONS[toKey], E);
+    if (kRaw >= 1) fromKey = toKey;
+  }
+  // leaves letting go as the canopy thins (fall -> winter)
+  const drop = prevLeaf - P.leafAmt;
+  if (drop > 0) { let n = drop * 520 * (WW / 200) * TR.s; while (n-- > 0) spawn('shed'); }
+  prevLeaf = P.leafAmt;
+  WIND = P.wind * (0.55 * Math.sin(T * 0.33) + 0.3 * Math.sin(T * 0.87 + 1.3) + 0.15 * Math.sin(T * 2.1 + 0.4));
+  swA += (0.16 - swA) * dt * 0.25;
+  swPhase += dt * (2 * Math.PI / 4.3);
+  if (auto) { autoT += dt; if (autoT > 20) setSeason(ORDER[(ORDER.indexOf(toKey) + 1) % 4]); }
+  // the surface things land on (snow raises it)
+  for (let c = 0; c < COLS; c++) {
+    const x = (c + 0.5) * ASP;
+    const snow = P.snowDepth * (0.5 + 0.5 * vnoise(x * 0.06, 3.3)) + snowPile[c];
+    if (cliffTop[c] < NONE) surf[c] = cliffTop[c] - snow;
+    else if (isPool[c]) surf[c] = POOLR;
+    else surf[c] = baseSurf[c] - snow;
+  }
+  updateParts(dt);
+}
+function settle(steps) { for (let i = 0; i < steps; i++) update(0.05); }
+
+function swayAt(y) { const h = clamp((TR.y - y) / (60 * TR.s), 0, 1.6); return WIND * 1.4 * h * h * TR.s; }
+
+// ---------- drawing ----------
+function drawSky() {
+  const top = GY - 6;
+  for (const s of stars) {
+    if (s.r >= top) continue;
+    const tw = 0.55 + 0.45 * Math.sin(T * s.sp + s.ph);
+    const v = s.b * tw * (s.band ? P.milky : P.stars);
+    if (v < 0.1) continue;
+    const ch = v > 0.8 ? 42 : v > 0.5 ? 43 : 46;
+    const k = Math.min(1, v);
+    put(s.c, s.r, ch, P.starCol[0] * k, P.starCol[1] * k, P.starCol[2] * k);
+  }
+  // moon
+  const R = P.moonSize, mx = Math.max(R + 4, LY.moonX), my = LY.moonY;
+  for (let r = Math.floor(my - R) - 1; r <= my + R + 1; r++) {
+    for (let c = Math.floor((mx - R) / ASP) - 1; c <= (mx + R) / ASP + 1; c++) {
+      const wx = (c + 0.5) * ASP, wy = r + 0.5;
+      const d = Math.hypot(wx - mx, wy - my) / R;
+      if (d > 1) continue;
+      if (P.moonPhase > 0.03) {
+        const sx = mx + P.moonPhase * R * 1.15, sy = my - P.moonPhase * R * 0.35;
+        if (Math.hypot(wx - sx, wy - sy) < R) continue;
+      }
+      const cr = vnoise(wx * 0.75 + 11, wy * 0.75 + 3);
+      const b = 0.98 - (cr > 0.7 ? 0.16 : 0) - d * d * 0.3;
+      const ch = b > 0.85 ? 64 : b > 0.72 ? 35 : b > 0.58 ? 37 : 42;
+      put(c, r, ch, P.moonCol[0] * b, P.moonCol[1] * b, P.moonCol[2] * b);
+    }
+  }
+  return [mx, my];
+}
+
+function drawHills() {
+  const tall = LY.mountain;
+  for (let c = 0; c < COLS; c++) {
+    const x = (c + 0.5) * ASP;
+    const hh = tall ? 8 + 24 * fbm(x * 0.012 + 2.5, 7.1) : 3 + 8 * fbm(x * 0.017 + 0.5, 1.3);
+    const top = Math.floor(GY - hh);
+    const bot = Math.min(Math.floor(surf[c]), Math.floor(cliffTop[c]));
+    for (let r = top; r < bot; r++) {
+      const edge = r === top;
+      if (!edge && hash(c, r) > (tall ? 0.24 : 0.32)) continue;
+      const k = (edge ? 1 : 0.55 * (1 - (r - top) / (bot - top + 1)) + 0.25) * (tall ? 0.8 : 1);
+      let ch = edge ? (hash(c, 9) < 0.5 ? 46 : 95) : (hash(c + 1, r) < 0.6 ? 46 : 58);
+      if (tall && r - top < 3 && P.branchSnow > 0.3 && hash(c, r + 3) < P.branchSnow) ch = edge ? 94 : 58;
+      put(c, r, ch, P.hill[0] * k, P.hill[1] * k, P.hill[2] * k);
+    }
+  }
+}
+
+function drawGround() {
+  for (let c = 0; c < COLS; c++) {
+    if (cliffTop[c] < NONE || isPool[c]) continue;
+    const s = surf[c], r0 = Math.floor(s);
+    for (let r = r0; r < ROWS; r++) {
+      const depth = r - s;
+      const n = vnoise(c * 0.35, r * 0.8);
+      let b = 0.82 - depth * 0.07 + (n - 0.5) * 0.5 + (r === r0 ? 0.18 : 0);
+      if (b < 0.06) continue;
+      if (r !== r0 && hash(c, r) > 0.5 + b * 0.6) continue;
+      const key = pick(hash(c + 3, r + 5));
+      const set = GROUNDCH[key];
+      const ch = r === r0 && key === 'winter' ? '_~'[hash(c, r) < 0.5 ? 0 : 1] : set[(hash(c, r * 3) * set.length) | 0];
+      pal3(P.ground, b);
+      put(c, r, cc(ch), OR, OG, OB);
+    }
+  }
+}
+
+// The cliff is a heap of boulders: a jittered cell pattern gives each stone
+// its own shade, lit from the upper left, with dark cracks between them.
+function buildRock() {
+  rockF.fill(0);
+  const SX = 12, SY = 7;
+  for (let c = 0; c < COLS; c++) {
+    const top = cliffTop[c];
+    if (top >= NONE) continue;
+    const bottom = isPool[c] ? POOLR : ROWS;
+    for (let r = Math.floor(top); r < bottom; r++) {
+      const wx0 = (c + 0.5) * ASP, wy0 = r + 0.5;
+      // warp the lookup a little so the stones are not laid out like bricks
+      const wx = wx0 + (vnoise(wx0 * 0.06, wy0 * 0.09) - 0.5) * 9, wy = wy0 + (vnoise(wx0 * 0.07 + 4, wy0 * 0.05) - 0.5) * 6;
+      const gx = Math.floor(wx / SX), gy = Math.floor(wy / SY);
+      let f1 = 1e9, f2 = 1e9, id = 0, p1x = 0, p1y = 0;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const X = gx + i, Y = gy + j;
+        const px = (X + 0.05 + 0.9 * hash(X, Y + 900)) * SX, py = (Y + 0.05 + 0.9 * hash(X + 500, Y)) * SY;
+        const d = Math.hypot(wx - px, (wy - py) * 1.5);
+        if (d < f1) { f2 = f1; f1 = d; id = X * 131 + Y; p1x = px; p1y = py; } else if (d < f2) f2 = d;
+      }
+      const i = r * COLS + c;
+      const n = vnoise(wx * 0.35, wy * 0.5);
+      if (f2 - f1 < 1.15) {                        // crack between stones
+        rockF[i] = 2; rockB[i] = 0.1 + n * 0.1; rockC[i] = hash(c, r) < 0.45 ? 46 : 0;
+        continue;
+      }
+      let b = 0.3 + 0.32 * hash(id, 3) - 0.45 * ((wx - p1x) / SX * 0.7 + (wy - p1y) / SY * 0.9) + (n - 0.5) * 0.3
+        - (wy0 - top) * 0.003 + 0.1 * (fbm(wx0 * 0.02, wy0 * 0.03) - 0.5);
+      if (f2 - f1 < 2.4) b -= 0.12;               // stones darken toward their edges
+      rockF[i] = 1; rockB[i] = b;
+      const set = b > 0.72 ? '@#&' : b > 0.52 ? '#%&8$' : b > 0.34 ? '%x=+X' : ':;+=.';
+      rockC[i] = cc(set[(hash(c * 3, r * 5) * set.length) | 0]);
+    }
+  }
+  // the tops of stones are where moss grows and snow settles
+  for (let c = 0; c < COLS; c++) {
+    if (cliffTop[c] >= NONE) continue;
+    for (let r = Math.floor(cliffTop[c]); r < ROWS; r++) {
+      const i = r * COLS + c;
+      if (rockF[i] !== 1) continue;
+      const up = i - COLS;
+      if (r === Math.floor(cliffTop[c]) || up < 0 || rockF[up] !== 1) rockF[i] |= 4;
+    }
+  }
+}
+
+// rock wall for the waterfall scene
+function drawCliff() {
+  const mid = (LY.wfL + LY.wfR) / 2, halfW = (LY.wfR - LY.wfL) / 2;
+  for (let c = 0; c < COLS; c++) {
+    const top = cliffTop[c];
+    if (top >= NONE) continue;
+    const x = (c + 0.5) * ASP;
+    const s = surf[c], rt = Math.floor(top);
+    // snow lying on top of the rock
+    for (let r = Math.floor(s); r < rt; r++) {
+      pal3(P.ground, 0.8 + hash(c, r) * 0.2);
+      put(c, r, cc('_~-'[(hash(c, r) * 3) | 0]), OR, OG, OB);
+    }
+    const bottom = isPool[c] ? POOLR : ROWS;
+    const dw = Math.max(0, Math.abs(x - mid) - halfW);
+    for (let r = rt; r < bottom; r++) {
+      const i = r * COLS + c;
+      const f = rockF[i];
+      if (!f || !rockC[i]) continue;
+      let b = rockB[i];
+      if (dw < 6) b *= 0.6 + dw * 0.066;           // wet, dark rock beside the falls
+      pal3(P.rock, b);
+      if (dw < 6) { const w = (1 - dw / 6) * 0.35; OR += (P.water[1][0] - OR) * w; OG += (P.water[1][1] - OG) * w; OB += (P.water[1][2] - OB) * w; }
+      put(c, r, rockC[i], OR, OG, OB);
+      // moss on the top of each stone, snow in winter
+      if ((f & 4) && dw > 1.5) {
+        const h = hash(c * 3, r * 7);
+        if (h < P.mossAmt * (r === rt ? 0.85 : 0.55)) put(c, r, cc(',"`\''[(hash(c, r * 3) * 4) | 0]), P.moss[0] * 0.9, P.moss[1] * 0.9, P.moss[2] * 0.9);
+        else if (r > rt && h < P.branchSnow * 0.42) put(c, r - 1, hash(c, r) < 0.6 ? 95 : 46, 226, 234, 252);
+      }
+    }
+    // vines in the green months, icicles in winter
+    if (hash(c, 77) < 0.09 && dw > 2) {
+      const len = 3 + hash(c, 78) * 10;
+      const ice = P.frozen > 0.25;
+      const amt = ice ? P.frozen * 1.5 : P.mossAmt;
+      if (amt > 0.05) for (let k = 1; k < len * Math.min(1, amt) * (ice ? 0.5 : 1); k++) {
+        const r = rt + k;
+        if (r >= bottom) break;
+        if (ice) put(c, r, k + 1 >= len * 0.5 * Math.min(1, amt) - 1 ? 86 : 124, 200, 222, 255);
+        else put(c, r, hash(c, r) < 0.25 ? 38 : cc('!|;'[(hash(c, r + 2) * 3) | 0]), P.moss[0] * 0.8, P.moss[1] * 0.8, P.moss[2] * 0.8);
+      }
+    }
+  }
+}
+
+function drawWaterfall() {
+  const top = LY.wfTop, spd = P.waterSpeed;
+  const c0 = Math.floor(LY.wfL / ASP), c1 = Math.floor(LY.wfR / ASP);
+  const flow = T * 24 * spd;
+  for (let c = c0; c <= c1; c++) {
+    const x = (c + 0.5) * ASP;
+    const u = (x - LY.wfL) / (LY.wfR - LY.wfL);
+    const edge = Math.sin(clamp(u, 0, 1) * Math.PI);
+    const frozenCol = hash(c, 91) < P.frozen;
+    const lip = top + (u - 0.5) * (u - 0.5) * 3;
+    // the stream sliding over the lip
+    for (let r = Math.floor(lip) - 2; r < Math.floor(lip); r++) {
+      const ch = frozenCol ? 61 : (hash(c + Math.floor(T * 6 * spd), r) < 0.5 ? 126 : 45);
+      pal3(P.water, 0.55 + edge * 0.3);
+      put(c, r, ch, OR, OG, OB);
+    }
+    for (let r = Math.floor(lip); r < POOLR; r++) {
+      const wy = r + 0.5;
+      if (hash(c, r) > 0.62 + edge * 0.6) continue;
+      const v = (frozenCol ? wy : wy - flow) * 0.11;
+      const n = vnoise(x * 1.15 + 3, v);
+      let b = 0.32 + n * 0.62 * (0.6 + 0.4 * edge) + 0.2 * edge;
+      let ch;
+      if (frozenCol) { ch = n > 0.5 ? 124 : 73; b = 0.62 + n * 0.3; }
+      else ch = n > 0.74 ? 124 : n > 0.56 ? 33 : n > 0.4 ? 58 : n > 0.26 ? 39 : 46;
+      if (r - lip < 1.5 && !frozenCol) ch = 126;
+      pal3(P.water, b);
+      if (frozenCol) { OR = OR * 0.6 + 90; OG = OG * 0.6 + 100; OB = OB * 0.6 + 110; }
+      put(c, r, ch, OR, OG, OB);
+    }
+  }
+}
+
+// the pool mirrors what is above it, with ripples
+function drawPool(mx, lamp) {
+  const top = POOLR, spd = P.waterSpeed;
+  const bx = (LY.wfL + LY.wfR) / 2;
+  const depthMax = ROWS - top + 4;
+  for (let r = top; r < ROWS; r++) {
+    const depth = r - top;
+    const sx = Math.round(Math.sin(r * 1.3 + T * 2.2) * (0.6 + depth * 0.05));
+    const srcR = top - 1 - depth;
+    for (let c = 0; c < COLS; c++) {
+      if (!isPool[c]) continue;
+      const x = (c + 0.5) * ASP, wy = r + 0.5;
+      const n = vnoise(x * 0.18 - T * 0.25 * spd, wy * 0.9 + T * 0.1);
+      const dd = Math.hypot(x - bx, (wy - top) * 2.2);
+      const ring = dd < 46 ? Math.sin(dd * 0.9 - T * 3.4 * spd) * (1 - dd / 46) : 0;
+      let b = 0.3 - depth * 0.008 + (n - 0.5) * 0.62 + ring * 0.2 * (1 - P.frozen);
+      const ice = P.frozen > 0.02 && dd > 14 && vnoise(x * 0.05, wy * 0.3) < P.frozen * 1.1;
+      let ch;
+      if (ice) { ch = hash(c, r) < 0.6 ? 61 : 45; b = 0.5 + (n - 0.5) * 0.3; }
+      else {
+        if (hash(c, r) > 0.62 && !(chB[(srcR >= 0 ? srcR : 0) * COLS + clamp(c + sx, 0, COLS - 1)])) continue;
+        const k = n + ring * 0.2;
+        ch = k > 0.66 ? 126 : k > 0.52 ? 45 : k > 0.4 ? 61 : k > 0.3 ? 95 : 46;
+      }
+      pal3(P.water, b);
+      if (ice) { OR = OR * 0.55 + 100; OG = OG * 0.55 + 110; OB = OB * 0.55 + 120; }
+      // reflection of the world above
+      const sc = c + sx;
+      if (srcR >= 0 && sc >= 0 && sc < COLS) {
+        const si = srcR * COLS + sc;
+        if (chB[si]) {
+          const k = (ice ? 0.6 : 0.72) * (1 - depth / depthMax);
+          OR += rB[si] * k; OG += gB[si] * k; OB += bB[si] * k;
+          if (hash(c * 3, r) < 0.45 && !ice) ch = chB[si];
+        }
+      }
+      // moon and lantern light stretched across the water
+      const mw = P.moonSize * (0.6 + depth * 0.06);
+      if (Math.abs(x - mx) < mw) {
+        const sp = hash(c, r * 3 + Math.floor(T * 3)) * (1 - Math.abs(x - mx) / mw);
+        if (sp > 0.25 && hash(c + 2, r) < 0.7) ch = sp > 0.6 ? 61 : 45;
+        OR += P.moonCol[0] * sp * 0.75; OG += P.moonCol[1] * sp * 0.75; OB += P.moonCol[2] * sp * 0.75;
+      }
+      const lw = 1.5 + depth * 0.08;
+      if (Math.abs(x - lamp.x) < lw) {
+        const sp = hash(c + 5, r * 3 + Math.floor(T * 4)) * (1 - Math.abs(x - lamp.x) / lw) * P.lantern;
+        OR += 255 * sp * 0.4; OG += 160 * sp * 0.4; OB += 70 * sp * 0.4;
+      }
+      put(c, r, ch, OR, OG, OB);
+    }
+  }
+  // white water where the falls land
+  const halfW = (LY.wfR - LY.wfL) / 2 + 4;
+  const foam = 1 - P.frozen * 0.75;
+  for (let r = top - 3; r <= top + 3; r++) {
+    for (let c = Math.floor((bx - halfW) / ASP); c <= (bx + halfW) / ASP; c++) {
+      const x = (c + 0.5) * ASP;
+      const d = Math.abs(x - bx) / halfW + Math.abs(r - top + 0.5) * 0.15;
+      if (d > 1) continue;
+      const churn = hash(c, r * 7 + Math.floor(T * 12 * spd));
+      if (churn > (0.3 + (1 - d) * 0.6) * foam) continue;
+      const k = (1 - d * 0.5) * (0.6 + churn * 0.4);
+      pal3(P.water, 0.8 + k * 0.2);
+      put(c, r, cc('*oO@.'[(hash(c * 7, r + Math.floor(T * 9)) * 5) | 0]), OR * k + 30, OG * k + 30, OB * k + 30);
+    }
+  }
+}
+
+function drawMist() {
+  const bx = (LY.wfL + LY.wfR) / 2, by = POOLR - 3;
+  const m0 = P.waterSpeed * (1 - P.frozen * 0.7);
+  for (let r = Math.floor(by - 16); r <= by + 5; r++) {
+    for (let c = Math.floor((bx - 26) / ASP); c <= (bx + 26) / ASP; c++) {
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
+      const x = (c + 0.5) * ASP, wy = r + 0.5;
+      const d = Math.hypot((x - bx) / 26, (wy - by) / 13);
+      if (d > 1) continue;
+      const n = vnoise(x * 0.2, wy * 0.35 + T * 0.9);
+      const m = (1 - d) * n * m0;
+      if (m < 0.2) continue;
+      const i = r * COLS + c;
+      pal3(P.water, 1);
+      if (chB[i]) { rB[i] += OR * m * 0.25; gB[i] += OG * m * 0.25; bB[i] += OB * m * 0.25; }
+      else if (hash(c, r + Math.floor(T * 2)) < m) put(c, r, m > 0.4 ? 58 : 46, OR * m * 0.6, OG * m * 0.6, OB * m * 0.6);
+    }
+  }
+}
+
+function drawGrass() {
+  const FL = [[255, 150, 192], [255, 232, 120], [238, 238, 255], [196, 146, 255]];
+  for (let c = 0; c < COLS; c++) {
+    if (isPool[c] && cliffTop[c] >= NONE) continue;
+    // leaf litter
+    const lp = leafPile[c];
+    if (lp > 0.1) {
+      const base = Math.floor(surf[c]) - 1;
+      for (let k = 0; k < lp; k++) {
+        if (k + 1 > lp && hash(c, k + 50) > lp - k) break;
+        const h = hash(c * 3, k + 7);
+        pal3([[110, 55, 10], [204, 124, 30], [248, 194, 86]], 0.35 + h * 0.6 - k * 0.1);
+        put(c, base - k, cc('~^&%'[(hash(c, k) * 4) | 0]), OR * P.ambient[0], OG * P.ambient[1], OB * P.ambient[2]);
+      }
+    }
+    // grass
+    if (P.grass < 0.02 || hash(c, 7) > P.grass * 0.92) continue;
+    const h = P.grassH * (0.35 + 0.65 * vnoise(c * 0.15, 1.7)) * (0.55 + 0.45 * hash(c, 9)) * (cliffTop[c] < NONE ? 0.6 : 1);
+    if (h < 0.6) continue;
+    const base = Math.floor(surf[c]) - 1;
+    const lean = WIND * 0.9 + Math.sin(T * 1.6 + c * 0.31) * 0.35;
+    const blade = lean > 0.35 ? 47 : lean < -0.35 ? 92 : 124;
+    const hi = Math.ceil(h);
+    for (let k = 0; k < hi; k++) {
+      const t = k / hi;
+      pal3(P.ground, 0.45 + t * 0.55);
+      put(c, base - k, k === hi - 1 && hash(c, 3) < 0.5 ? 39 : blade, OR, OG, OB);
+    }
+    if (P.flowers > 0.02 && hash(c, 11) < P.flowers * 0.14) {
+      const fc = FL[(hash(c, 13) * 4) | 0];
+      put(c, base - hi, cc('*o@*'[(hash(c, 17) * 4) | 0]), fc[0], fc[1], fc[2]);
+    }
+  }
+}
+
+function drawWood() {
+  woodList.length = 0;
+  const S = TR.s;
+  for (const br of branches) {
+    for (let i = 0; i < br.length - 1; i++) {
+      const p0 = br[i], p1 = br[i + 1];
+      const ay = ty(p0.y), by = ty(p1.y);
+      const ax = tx(p0.x) + swayAt(ay), bx = tx(p1.x) + swayAt(by);
+      const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+      let ang = Math.atan2(dy, dx); if (ang < 0) ang += Math.PI;
+      const w0 = p0.w * S, w1 = p1.w * S;
+      const thick = (w0 + w1) / 2 > 1.6;
+      const dir = ang < 0.39 || ang > 2.75 ? (thick ? 61 : 45) : ang < 1.18 ? 92 : ang < 1.96 ? 124 : 47;
+      const vertical = dir === 124;
+      const steps = Math.max(1, Math.ceil(len / 0.4));
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const x = ax + dx * f, y = ay + dy * f, rad = (w0 + (w1 - w0) * f) / 2;
+        if (rad < 0.5) {
+          const c = Math.floor(x / ASP), r = Math.floor(y);
+          pal2(P.wood, 0.55);
+          const idx = put(c, r, dir, OR, OG, OB);
+          if (idx >= 0) { woodM[idx] = vertical ? 2 : 1; woodList.push(idx); }
+          continue;
+        }
+        const c0 = Math.floor((x - rad) / ASP), c1 = Math.floor((x + rad) / ASP);
+        const r0 = Math.floor(y - rad), r1 = Math.floor(y + rad);
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+          const cx = (c + 0.5) * ASP, cy = r + 0.5;
+          const rx = (cx - x) / rad, ry = (cy - y) / rad;
+          if (rx * rx + ry * ry > 1.05) continue;
+          const shade = 0.62 - rx * 0.42 - ry * 0.12 + (hash(c, r) - 0.5) * 0.25;
+          let ch = dir;
+          if (rad > 1.15) {
+            if (rx < -0.72) ch = 40; else if (rx > 0.72) ch = 41;
+            else ch = cc('|!|l|:'[(hash(c * 7, r * 3) * 6) | 0]);
+            if (!vertical && rad < 1.7) ch = dir;
+          }
+          pal2(P.wood, shade);
+          const idx = put(c, r, ch, OR, OG, OB);
+          if (idx >= 0) { woodM[idx] = vertical ? 2 : 1; woodList.push(idx); }
+        }
+      }
+    }
+  }
+  // snow resting on top of the branches
+  if (P.branchSnow > 0.02) {
+    for (const idx of woodList) {
+      if (woodM[idx] !== 1) continue;
+      const up = idx - COLS;
+      if (up < 0 || woodM[up]) continue;
+      const c = idx % COLS, r = (idx / COLS) | 0;
+      if (hash(c, r * 5) > P.branchSnow * 0.9) continue;
+      const k = 0.8 + hash(c, r) * 0.2;
+      put(c, r - 1, hash(c * 3, r) < 0.6 ? 95 : 46, 232 * k, 240 * k, 255 * k);
+    }
+  }
+  for (const idx of woodList) woodM[idx] = 0;
+}
+
+function drawLeaves() {
+  if (P.leafAmt < 0.01) return;
+  leafList.length = 0;
+  const flut = Math.abs(WIND) * 0.35 + 0.1;
+  for (const cl of clusters) {
+    const Y = ty(cl.y) + Math.sin(T * 1.3 + cl.s) * 0.15;
+    const X = tx(cl.x) + swayAt(Y) + Math.sin(T * 1.7 + cl.s) * flut;
+    const r = cl.r * TR.s;
+    const c0 = Math.floor((X - r) / ASP), c1 = Math.floor((X + r) / ASP);
+    const r0 = Math.max(0, Math.floor(Y - r)), r1 = Math.min(ROWS - 1, Math.floor(Y + r));
+    for (let rr = r0; rr <= r1; rr++) for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++) {
+      const dx = ((c + 0.5) * ASP - X) / r, dy = (rr + 0.5 - Y) / r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= 1) continue;
+      const f = 1 - Math.sqrt(d2);
+      const idx = rr * COLS + c;
+      if (dens[idx] === 0) leafList.push(idx);
+      if (f > dens[idx]) { dens[idx] = f; lite[idx] = -(dx * 0.6 + dy * 0.8); }
+    }
+  }
+  const thr = 1.55 - 1.2 * P.leafAmt;
+  const cy0 = ty(CAN_Y), ry = CAN_RY * TR.s;
+  for (const idx of leafList) {
+    const c = idx % COLS, r = (idx / COLS) | 0;
+    const wx = (c + 0.5) * ASP, wy = r + 0.5;
+    const d = dens[idx];
+    dens[idx] = 0;
+    const n1 = vnoise(wx * 0.085 + 3.1, wy * 0.13 + 7.7);
+    const n2 = vnoise(wx * 0.42 + T * 0.35, wy * 0.6 - T * 0.22);
+    const val = d * 1.15 + (n1 - 0.5) * 0.95 + (n2 - 0.5) * 0.45;
+    if (val < thr) continue;
+    const key = pick(hash(c * 5 + 1, r * 3 + 2));
+    const set = LEAFCH[key];
+    if (!set) continue;
+    const b = 0.4 + lite[idx] * 0.38 + (n2 - 0.5) * 0.55 + (val - thr) * 0.35 - ((wy - cy0) / ry) * 0.2;
+    const flick = Math.floor(T * 0.7 + hash(c, r) * 9);
+    const ch = set[(hash(c * 3 + flick, r * 7 + 2) * set.length) | 0];
+    pal3(P.leaf, b);
+    put(c, r, cc(ch), OR, OG, OB);
+  }
+}
+
+// draw a sprite hung from (px,py), rotated by th; L0 = distance from pivot to sprite top
+function drawSprite(sp, px, py, th, L0, pixFn, colFn, charFn) {
+  const sw = sp.w, sh = sp.h, cs = Math.cos(th), sn = Math.sin(th), hw = sw * ASP / 2;
+  let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+  for (const [lx, ly] of [[-hw, L0], [hw, L0], [-hw, L0 + sh], [hw, L0 + sh]]) {
+    const wx = px + lx * cs - ly * sn, wy = py + lx * sn + ly * cs;
+    minx = Math.min(minx, wx); maxx = Math.max(maxx, wx); miny = Math.min(miny, wy); maxy = Math.max(maxy, wy);
+  }
+  for (let r = Math.floor(miny) - 1; r <= maxy + 1; r++) {
+    for (let c = Math.floor(minx / ASP) - 1; c <= maxx / ASP + 1; c++) {
+      const dx = (c + 0.5) * ASP - px, dy = r + 0.5 - py;
+      const lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
+      const sy = Math.floor(ly - L0); if (sy < 0 || sy >= sh) continue;
+      const sx = Math.floor(lx / ASP + sw / 2); if (sx < 0 || sx >= sw) continue;
+      const m = pixFn(sx, sy);
+      if (m === '.') continue;
+      colFn(m, sx, sy);
+      put(c, r, charFn(m, sx, sy), OR, OG, OB);
+    }
+  }
+  return minx;
+}
+
+function drawProp(sp, x, th, snowcap, keep) {
+  if (x < 2 || x > WW - 2) return;
+  const col0 = clamp(Math.floor(x / ASP), 0, COLS - 1);
+  const groundRow = Math.floor(surf[col0]) + 1;
+  const top = groundRow - sp.h;
+  const amb = P.ambient;
+  const minx = drawSprite(sp, x, top, th, 0,
+    (sx, sy) => (keep === undefined || hash(sx * 5, sy * 3 + 1) < keep ? sp.mat[sy][sx] : '.'),
+    (m, sx) => { const col = sp.mats[m].col; const k = 1.08 - (sx / sp.w) * 0.25; OR = col[0] * k * amb[0]; OG = col[1] * k * amb[1]; OB = col[2] * k * amb[2]; },
+    (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); const s = sp.mats[m].ch; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); });
+  if (snowcap > 0.02) {
+    // a little snow on top of each column of the prop
+    const c0 = Math.floor(minx / ASP) - 1;
+    for (let c = Math.max(0, c0); c < Math.min(COLS, c0 + sp.w + 4); c++) {
+      for (let r = Math.max(1, top - 2); r < groundRow; r++) {
+        if (chB[r * COLS + c]) {
+          if (hash(c, r) < snowcap * 0.95) put(c, r - 1, hash(c, 3) < 0.6 ? 95 : 46, 230, 238, 255);
+          break;
+        }
+      }
+    }
+  }
+}
+
+function drawSwingAndLantern() {
+  const D = TR.dir, S = TR.s;
+  // --- the lantern, on the same limb nearer the trunk
+  const ly0 = ty(limbY(LANTERN_X));
+  const lpx = tx(LANTERN_X) + swayAt(ly0), lpy = ly0 + 0.6;
+  const lth = 0.07 * Math.sin(T * 1.6) + WIND * 0.05;
+  const chain = 6;
+  for (let k = 0; k < chain; k++) {
+    const wx = lpx - k * Math.sin(lth), wy = lpy + k * Math.cos(lth);
+    putW(wx, wy, k % 2 ? 111 : 124, 96 * P.ambient[0], 84 * P.ambient[1], 70 * P.ambient[2]);
+  }
+  const flick = 0.82 + 0.18 * vnoise(T * 6, 2.5);
+  drawSprite(LANTERN, lpx, lpy, lth, chain,
+    (sx, sy) => LANTERN.mat[sy][sx],
+    (m) => {
+      const col = LANTERN.mats[m].col;
+      const k = m === 'm' ? 1 : flick * (0.55 + 0.45 * P.lantern);
+      OR = col[0] * k; OG = col[1] * k; OB = col[2] * k;
+    },
+    (m, sx, sy) => {
+      const a = LANTERN.art[sy][sx];
+      if (a !== ' ') return cc(a);
+      const s = LANTERN.mats[m].ch; return cc(s[(Math.floor(T * 9 + sy * 3) % s.length + s.length) % s.length]);
+    });
+  if (P.branchSnow > 0.3) putW(lpx, lpy + chain - 0.2, 95, 232, 240, 255);
+  const lc = { x: lpx - (chain + 2.5) * Math.sin(lth), y: lpy + (chain + 2.5) * Math.cos(lth), flick };
+
+  // --- the swing
+  const py0 = ty(limbY(PIVOT_X));
+  const px = tx(PIVOT_X) + swayAt(py0), py = py0 + 0.5;
+  const th = swA * Math.sin(swPhase) + WIND * 0.03;
+  const cs = Math.cos(th), sn = Math.sin(th);
+  const L0 = (TR.y - 30) - py;
+  const hw = (KW / 2 - 1.5) * ASP;
+  const ropeLen = L0 + 19.5;
+  const rc = [150 * P.ambient[0], 116 * P.ambient[1], 76 * P.ambient[2]];
+  const FL = [[255, 150, 192], [255, 240, 246], [255, 232, 120]];
+  for (const s of [-1, 1]) {
+    const lx = s * hw;
+    const start = (ty(limbY(PIVOT_X + D * lx / S)) - py0) - 0.3;
+    for (let ly = start; ly <= ropeLen; ly += 0.5) {
+      const wx = px + lx * cs - ly * sn, wy = py + lx * sn + ly * cs;
+      const c = Math.floor(wx / ASP), r = Math.floor(wy);
+      const deco = P.ropeFlowers > 0.02 && hash(c * 3 + s, Math.floor(ly)) < P.ropeFlowers * 0.13;
+      if (deco) {
+        const fc = FL[(hash(c, Math.floor(ly) + 4) * 3) | 0];
+        put(c, r, hash(c, Math.floor(ly)) < 0.5 ? 42 : 38, fc[0], fc[1], fc[2]);
+        if (hash(c + 9, Math.floor(ly)) < 0.4) put(c + s, r, 38, 96, 182, 84);
+      } else {
+        put(c, r, Math.abs(th) > 0.32 ? (th > 0 ? 47 : 92) : (ly - start < 0.6 ? 111 : 124), rc[0], rc[1], rc[2]);
+      }
+    }
+  }
+  const plumeShift = Math.round(-th * 7);
+  const GL = ((T * 7) % 80) - 18;
+  const kn = P.knight;
+  drawSprite({ w: KW, h: KH }, px, py, th, L0,
+    (sx, sy) => {
+      const h = hash(sx * 7 + 1, sy * 5 + 2);
+      const sxx = sy <= 2 ? clamp(sx - plumeShift, 0, KW - 1) : sx;
+      const ov = (h < E ? OVL[toKey] : OVL[fromKey])[sy][sxx];
+      if (ov !== '.') return ov;
+      return KNIGHT[sy][sxx];
+    },
+    (m, sx, sy) => {
+      const col = kn[m];
+      const k = 1.12 - (sx / KW) * 0.28;
+      const g = METAL[m] ? Math.exp(-((sx * 0.9 + sy * 0.6 - GL) ** 2) / 5) * 0.35 : 0;
+      OR = col[0] * k + 255 * g; OG = col[1] * k + 250 * g; OB = col[2] * k + 235 * g;
+    },
+    (m, sx, sy) => { const s = KCH[m]; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); });
+  const vy = L0 + 7.5;
+  swingInfo = { visor: [px - vy * sn, py + vy * cs], knight: [px - (L0 + 14) * sn, py + (L0 + 14) * cs] };
+  return lc;
+}
+
+function drawParticles(lights) {
+  for (const p of parts) {
+    const c = Math.floor(p.x / ASP), r = Math.floor(p.y);
+    if (p.t === 'firefly') {
+      const fade = Math.min(1, p.age / 1.2, (p.max - p.age) / 1.2);
+      const pulse = Math.pow(0.5 + 0.5 * Math.sin(T * p.f * 2.2 + p.ph), 3) * fade;
+      if (pulse < 0.05) continue;
+      put(c, r, pulse > 0.6 ? 42 : pulse > 0.3 ? 43 : 46, 210 * pulse + 30, 255 * pulse + 20, 120 * pulse);
+      if (pulse > 0.3) lights.push({ x: p.x, y: p.y, rad: 5, col: [170, 255, 110], amt: pulse * 0.5 });
+    } else if (p.t === 'puff') {
+      const k = 1 - p.age / p.max;
+      put(c, r, p.age < 0.8 ? 126 : 46, 220 * k, 228 * k, 240 * k);
+    } else if (p.t === 'spray') {
+      const k = 1 - p.age / p.max;
+      pal3(P.water, 0.85);
+      put(c, r, p.ch, OR * k, OG * k, OB * k);
+    } else if (p.t === 'float') {
+      const k = Math.min(1, (p.max - p.age) / 2);
+      put(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
+    } else {
+      put(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
+    }
+  }
+}
+
+function applyLight(L) {
+  const c0 = Math.max(0, Math.floor((L.x - L.rad) / ASP)), c1 = Math.min(COLS - 1, Math.floor((L.x + L.rad) / ASP));
+  const r0 = Math.max(0, Math.floor(L.y - L.rad)), r1 = Math.min(ROWS - 1, Math.floor(L.y + L.rad));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const i = r * COLS + c;
+    if (!chB[i]) continue;
+    const d = Math.hypot((c + 0.5) * ASP - L.x, r + 0.5 - L.y) / L.rad;
+    if (d >= 1) continue;
+    const f = (1 - d) * (1 - d) * L.amt;
+    rB[i] += L.col[0] * f; gB[i] += L.col[1] * f; bB[i] += L.col[2] * f;
+  }
+}
+
+// stamp every character's mask, in its colour, into one image
+function flush() {
+  buf32.fill(0);
+  const rowPix = CHP * PW;
+  for (let i = 0; i < N; i++) {
+    const ch = chB[i];
+    if (!ch) continue;
+    const r = rB[i] > 255 ? 255 : rB[i] | 0, g = gB[i] > 255 ? 255 : gB[i] | 0, b = bB[i] > 255 ? 255 : bB[i] | 0;
+    if (r + g + b < 14) continue;
+    const offs = glyphOff[ch];
+    if (!offs) continue;
+    const al = glyphA[ch];
+    const c = i % COLS, row = (i / COLS) | 0;
+    const base = row * rowPix + c * CWP;
+    const rgb = (b << 16) | (g << 8) | r;
+    for (let k = 0; k < offs.length; k++) buf32[base + offs[k]] = (al[k] << 24) | rgb;
+  }
+  fx.putImageData(img, 0, 0);
+}
+
+function rgba(c, a) { return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; }
+
+function render() {
+  chB.fill(0);
+  const fallsScene = SCENE === 'waterfall';
+  const [mx, my] = drawSky();
+  drawHills();
+  if (fallsScene) { drawCliff(); drawWaterfall(); }
+  drawGround();
+  drawWood();
+  drawLeaves();
+  // the knight's things, resting by the tree
+  drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow);
+  drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow);
+  if (P.snowman > 0.02) drawProp(SNOWMAN, LY.snowman, 0, 0, P.snowman);
+  const lc = drawSwingAndLantern();
+  if (fallsScene) drawPool(mx, lc);
+  drawGrass();
+  const lights = [];
+  drawParticles(lights);
+  if (fallsScene) drawMist();
+  const L = { x: lc.x, y: lc.y, rad: 30, col: [255, 160, 70], amt: 0.75 * P.lantern * lc.flick };
+  applyLight(L);
+  for (const l of lights) applyLight(l);
+  flush();
+
+  // ---- compose: sky, halos, characters, bloom
+  const sk = ctx.createLinearGradient(0, 0, 0, GY * CH);
+  sk.addColorStop(0, rgba(P.sky[0], 1)); sk.addColorStop(1, rgba(P.sky[1], 1));
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
+  const gy0 = (fallsScene ? POOLR : GY) * CH;
+  const gd = ctx.createLinearGradient(0, gy0, 0, H);
+  gd.addColorStop(0, rgba(fallsScene ? P.water[0] : P.sky[1], 0.6)); gd.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = gd; ctx.fillRect(0, gy0, W, H - gy0);
+  const moonG = ctx.createRadialGradient(mx * CH, my * CH, 0, mx * CH, my * CH, P.moonSize * CH * 4.5);
+  moonG.addColorStop(0, rgba(P.moonCol, 0.16 * P.moonGlow)); moonG.addColorStop(1, rgba(P.moonCol, 0));
+  ctx.fillStyle = moonG; ctx.fillRect(0, 0, W, H);
+  const lg = ctx.createRadialGradient(L.x * CH, L.y * CH, 0, L.x * CH, L.y * CH, 34 * CH);
+  lg.addColorStop(0, `rgba(255,160,70,${0.13 * P.lantern * lc.flick})`); lg.addColorStop(1, 'rgba(255,160,70,0)');
+  ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+
+  ctx.drawImage(fg, 0, 0, W, H);
+
+  glx.clearRect(0, 0, gl.width, gl.height);
+  glx.filter = 'blur(2px)';
+  glx.drawImage(fg, 0, 0, gl.width, gl.height);
+  glx.filter = 'none';
+  glx2.clearRect(0, 0, gl2.width, gl2.height);
+  glx2.filter = 'blur(3px)';
+  glx2.drawImage(fg, 0, 0, gl2.width, gl2.height);
+  glx2.filter = 'none';
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.6; ctx.drawImage(gl, 0, 0, W, H);
+  ctx.globalAlpha = 0.45; ctx.drawImage(gl2, 0, 0, W, H);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+
+  const vg = ctx.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  if (fade > 0) { ctx.fillStyle = `rgba(4,5,9,${smooth(clamp(fade, 0, 1))})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- loop & input ----------
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = (now - last) / 1000;
+  if (dt < 1 / 62) return;
+  last = now;
+  const step = Math.min(dt, 0.1);
+  if (fadeDir) {
+    fade += fadeDir * step * 2.4;
+    if (fadeDir > 0 && fade >= 1) {
+      fade = 1; fadeDir = -1;
+      SCENE = nextScene; nextScene = null;
+      parts = []; leafPile.fill(0); snowPile.fill(0);
+      layout(); settle(80);
+      showLabel(SCENE);
+    } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; }
+  }
+  update(step);
+  render();
+}
+
+window.addEventListener('resize', resize);
+document.querySelectorAll('#ui button[data-s]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setSeason(b.dataset.s); }));
+document.querySelectorAll('#ui button[data-scene]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setScene(b.dataset.scene); }));
+const autoBtn = document.getElementById('auto');
+function toggleAuto() { auto = !auto; autoT = 0; autoBtn.classList.toggle('on', auto); }
+autoBtn.addEventListener('click', e => { e.stopPropagation(); toggleAuto(); });
+cvs.addEventListener('pointerdown', push);
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '4') setSeason(ORDER[+k - 1]);
+  else if (k === 'arrowright') setSeason(ORDER[(ORDER.indexOf(toKey) + 1) % 4]);
+  else if (k === 'arrowleft') setSeason(ORDER[(ORDER.indexOf(toKey) + 3) % 4]);
+  else if (k === 't') setScene('tree');
+  else if (k === 'w') setScene('waterfall');
+  else if (k === ' ') { e.preventDefault(); toggleAuto(); }
+});
+
+// start from the address, e.g. index.html#waterfall-winter
+(function fromHash() {
+  const h = location.hash.slice(1).toLowerCase().split(/[-,&]/);
+  for (const part of h) {
+    if (part === 'tree' || part === 'waterfall') SCENE = part;
+    if (SEASONS[part]) { toKey = fromKey = part; P = clone(SEASONS[part]); fromP = clone(P); prevLeaf = P.leafAmt; }
+  }
+})();
+document.querySelector(`#ui button[data-s="${toKey}"]`).classList.add('on');
+document.querySelector(`#ui button[data-scene="${SCENE}"]`).classList.add('on');
+document.documentElement.style.setProperty('--accent', ACCENT[toKey]);
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
