@@ -41,7 +41,7 @@ over about three seconds.
 
 - **Winter**: a full moon and falling snow that piles up. The tree is bare
   with snow on its branches. The knight's steel armor gets a red knitted
-  scarf, snow on his helm, and breath puffs in the cold. A snowman shows up,
+  scarf, snow on his helm, and his breath puffs out in little clouds. A snowman shows up,
   and in the waterfall scene the falls and the pool partly freeze.
 - **Spring**: a pink twilight and a cherry-blossom canopy shedding petals.
   There's grass full of flowers.
@@ -63,12 +63,12 @@ water and his lantern near the edge.
 ## How it works
 
 - `index.html` holds all the code: plain JavaScript with no libraries.
-- Each frame fills a fine character grid (one char and color per cell), layer
-  by layer: sky, hills, cliff, water, ground, tree and grass.
-- That grid is then folded into one twice as coarse (each 2x2 block keeps its
-  brightest character), so the characters on screen are big and easy to read.
-  The knight, his things, the particles and the light are drawn straight onto
-  the coarse grid, so they stay crisp.
+- Each frame fills a character grid (one char and color per cell), layer by
+  layer: sky, hills, cliff, water, ground, tree, grass, lantern, particles.
+- The knight, his sword and his shield are drawn on a second grid with
+  characters twice the size, on top of the scene, so they stand out from
+  everything around them. His breath in the cold is drawn in those big
+  characters too.
 - The glyphs are drawn once into masks at startup. Each frame stamps those
   masks straight into an image buffer, which is much faster than calling
   `fillText` for every character.

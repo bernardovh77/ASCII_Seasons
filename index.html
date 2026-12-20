@@ -189,7 +189,7 @@ const GROUNDCH = { winter: '~-_.=:', spring: ",.;:'`", summer: ",.;:'\"", fall: 
 const ORDER = ['winter', 'spring', 'summer', 'fall'];
 
 // ---------- sprites ----------
-// Sprites are drawn straight onto the big character grid, one cell per character.
+// The knight, sword and shield are drawn in big characters, the rest in small ones.
 // The knight, sitting cross-legged with his back against the trunk.
 // KNIGHT_ART gives the outline characters; a space is filled from the material
 // underneath it in KNIGHT, where '.' is empty.
@@ -268,9 +268,9 @@ const SNOWMAN = sprite(
   { k: { ch: '#', col: [40, 42, 56] }, W: { ch: '@%&8', col: [222, 232, 252] }, N: { ch: '>', col: [255, 140, 40] }, s: { ch: '~', col: [205, 58, 62] }, b: { ch: '-', col: [120, 84, 54] } }
 );
 const LANTERN = sprite(
-  [' A ', '[ ]', '[ ]', "'-'"],
-  ['.m.', 'mfm', 'mfm', 'mmm'],
-  { m: { ch: '#', col: [120, 100, 76] }, f: { ch: '*oO@', col: [255, 214, 120] } }
+  ['  |  ', ' /^\\ ', '|[ ]|', '|[ ]|', ' \\_/ '],
+  ['..m..', '.mmm.', 'mgfgm', 'mgfgm', '.mmm.'],
+  { m: { ch: '#', col: [120, 100, 76] }, g: { ch: '[', col: [255, 156, 64] }, f: { ch: '*oO@', col: [255, 214, 120] } }
 );
 
 // ---------- canvas & grid ----------
@@ -283,26 +283,28 @@ const NONE = 1e9;
 
 let W = 0, H = 0, DPR = 1, COLS = 0, ROWS = 0, CW = 0, CH = 0, ASP = 0.6, WW = 0, OY = 0, GX = 0, GY = 0, N = 0;
 let CWP = 4, CHP = 8, PW = 0, PH = 0, img = null, buf32 = null;
+let CWPF = 2, CHPF = 4;                     // pixel size of a small (scene) cell; a big cell is twice that
 // the big grid that is actually shown: CC x CR cells, each covering 2x2 fine cells
 let CC = 0, CR = 0, NC = 0, CAX = 1, cch, crB, cgB, cbB;
-const glyphOff = [], glyphA = [];            // per character: pixel offsets and coverage
+const glyphOff = [], glyphA = [];            // small characters: pixel offsets and coverage
+const glyphOffB = [], glyphAB = [];          // big characters
 
 // draw every printable character once, white, and keep its coverage mask
-function buildGlyphs() {
+function buildGlyphs(cw, chh, OFF, AL, gain) {
   const oc = document.createElement('canvas');
-  oc.width = CWP; oc.height = CHP;
+  oc.width = cw; oc.height = chh;
   const o = oc.getContext('2d', { willReadFrequently: true });
-  o.font = `${CHP}px ${FONT}`; o.textBaseline = 'top'; o.fillStyle = '#fff';
+  o.font = `${chh}px ${FONT}`; o.textBaseline = 'top'; o.fillStyle = '#fff';
   for (let code = 32; code < 127; code++) {
-    o.clearRect(0, 0, CWP, CHP);
+    o.clearRect(0, 0, cw, chh);
     o.fillText(String.fromCharCode(code), 0, 0);
-    const d = o.getImageData(0, 0, CWP, CHP).data;
+    const d = o.getImageData(0, 0, cw, chh).data;
     const offs = [], al = [];
-    for (let y = 0; y < CHP; y++) for (let x = 0; x < CWP; x++) {
-      const a = d[(y * CWP + x) * 4 + 3];
-      if (a > 10) { offs.push(y * PW + x); al.push(Math.min(255, a * 1.25)); }
+    for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
+      const a = d[(y * cw + x) * 4 + 3];
+      if (a > 10) { offs.push(y * PW + x); al.push(Math.min(255, a * gain)); }
     }
-    glyphOff[code] = Int32Array.from(offs); glyphA[code] = Uint8Array.from(al);
+    OFF[code] = Int32Array.from(offs); AL[code] = Uint8Array.from(al);
   }
 }
 let chB, rB, gB, bB, dens, lite, woodM, surf, baseSurf, leafPile, snowPile, cliffTop, isPool;
@@ -335,10 +337,12 @@ function resize() {
   setPhone(W <= 720 || (matchMedia('(pointer: coarse)').matches && W < H));
   // on a phone the world is a little narrower, just wide enough for the tree
   CR = Math.max(64, Math.ceil((PHONE ? 76 : 98) * H / W)); ROWS = CR * 2;
-  // whole device pixels per big cell, so glyphs can be stamped straight into an image
-  CHP = Math.max(6, Math.round(H * DPR / CR));
-  fx.font = `${CHP}px ${FONT}`;
-  CWP = Math.max(3, Math.round(fx.measureText('M').width));
+  // whole device pixels per cell, so glyphs can be stamped straight into an image;
+  // a big cell is exactly two small ones each way
+  CHPF = Math.max(3, Math.round(H * DPR / ROWS));
+  fx.font = `${CHPF}px ${FONT}`;
+  CWPF = Math.max(2, Math.round(fx.measureText('M').width));
+  CHP = CHPF * 2; CWP = CWPF * 2;
   CC = Math.ceil(W * DPR / CWP); COLS = CC * 2;
   CH = H / ROWS; CW = W / COLS;
   ASP = CW / CH; WW = COLS * ASP; CAX = 2 * ASP;
@@ -347,7 +351,8 @@ function resize() {
   PW = CC * CWP; PH = CR * CHP;
   fg.width = PW; fg.height = PH;
   img = fx.createImageData(PW, PH); buf32 = new Uint32Array(img.data.buffer);
-  buildGlyphs();
+  buildGlyphs(CWPF, CHPF, glyphOff, glyphA, 1.15);
+  buildGlyphs(CWP, CHP, glyphOffB, glyphAB, 1.25);
   gl.width = Math.ceil(W / 4); gl.height = Math.ceil(H / 4);
   gl2.width = Math.ceil(W / 10); gl2.height = Math.ceil(H / 10);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -563,6 +568,7 @@ function put(c, r, code, R, G, B) {
 
 // ---------- particles ----------
 let parts = [];
+let breathT = 1, exhale = 0;
 const acc = { snow: 0, leaf: 0, petal: 0, spray: 0 };
 const FOLIAGE = 0.6;                         // how much of the leaves and petals actually fall
 function randomLeafSpot() {
@@ -598,7 +604,7 @@ function spawn(t, extra) {
     else { p.x = TR.x + (rand() - 0.5) * 150 * TR.s; p.y = TR.y - 2 - rand() * 36; }
     p.max = 6 + rand() * 9;
   } else if (t === 'puff') {
-    p.x = extra[0]; p.y = extra[1]; p.max = 2.2; p.ch = 126;
+    p.x = extra[0] + LY.face * (1 + rand() * 1.5); p.y = extra[1] + (rand() - 0.5); p.max = 2 + rand() * 1; p.vx = 3.4 + rand() * 2.2;
   } else if (t === 'spray') {
     p.x = LY.wfL + rand() * (LY.wfR - LY.wfL); p.y = POOLR - 0.5;
     p.vx = (rand() - 0.5) * 9; p.vy = -(3 + rand() * 7); p.max = 3;
@@ -619,7 +625,13 @@ function updateParts(dt) {
   let ff = 0;
   for (const p of parts) if (p.t === 'firefly') ff++;
   if (ff < P.firefly * 34 * ws && rand() < 0.3) spawn('firefly');
-  if (P.breath > 0.05 && rand() < dt * 0.32 * P.breath && knightInfo) spawn('puff', knightInfo.visor);
+  // his breath: an exhale every few seconds, a little cloud of puffs
+  breathT -= dt;
+  if (breathT <= 0) { breathT = 2.6 + rand() * 1.6; exhale = 0.55; }
+  if (exhale > 0) {
+    exhale -= dt;
+    if (P.breath > 0.05 && knightInfo && rand() < dt * 16 * P.breath) spawn('puff', knightInfo.visor);
+  }
 
   const out = [];
   for (const p of parts) {
@@ -638,7 +650,7 @@ function updateParts(dt) {
       p.x += ((vnoise(p.ph * 9, T * 0.45) - 0.5) * 8 + WIND * 0.6) * dt;
       p.y += (vnoise(p.ph * 9 + 17, T * 0.45) - 0.5) * 5.5 * dt;
     } else if (p.t === 'puff') {
-      p.y -= 1.9 * dt; p.x += (1.1 * LY.face + WIND) * dt;
+      p.y -= (0.8 + p.age * 1.1) * dt; p.x += (p.vx * LY.face * Math.max(0.35, 1 - p.age * 0.4) + WIND * 0.9) * dt;
     } else if (p.t === 'spray') {
       p.vy += 15 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     } else if (p.t === 'float') {
@@ -1140,29 +1152,10 @@ function drawLeaves() {
   }
 }
 
-// ---------- the big grid ----------
-// The scene is worked out on a fine grid, then each 2x2 block becomes one big,
-// readable character: the brightest of the four wins.
-function downsample() {
-  for (let y = 0; y < CR; y++) {
-    const f0 = 2 * y * COLS;
-    for (let x = 0; x < CC; x++) {
-      const o = y * CC + x;
-      let best = -1, bi = -1, n = 0;
-      const a = f0 + 2 * x;
-      for (let q = 0; q < 4; q++) {
-        const i = a + (q & 1) + (q >> 1) * COLS;
-        if (!chB[i]) continue;
-        n++;
-        const s = rB[i] + gB[i] + bB[i];
-        if (s > best) { best = s; bi = i; }
-      }
-      if (bi < 0) { cch[o] = 0; continue; }
-      const k = 0.84 + 0.055 * n;
-      cch[o] = chB[bi]; crB[o] = rB[bi] * k; cgB[o] = gB[bi] * k; cbB[o] = bB[bi] * k;
-    }
-  }
-}
+// ---------- two sizes of character ----------
+// The scene is drawn in small characters on the fine grid. The knight, his
+// sword and his shield (and his breath) are drawn in characters twice the size
+// on the big grid, on top, so they stand out from everything around them.
 function putC(c, r, code, R, G, B) {
   if (c < 0 || c >= CC || r < 0 || r >= CR) return -1;
   const i = r * CC + c;
@@ -1170,57 +1163,62 @@ function putC(c, r, code, R, G, B) {
   return i;
 }
 
-// draw a sprite on the big grid, its top centre at (px,py), tilted by th around that point
+// draw a sprite with its top centre at (px,py), tilted by th around that point,
+// on the big grid (big = true) or on the fine one
 const spriteTop = new Map();                 // column -> top row the last sprite drew there
-function drawSprite(sp, px, py, th, pixFn, colFn, charFn) {
-  const sw = sp.w, sh = sp.h, cs = Math.cos(th), sn = Math.sin(th), hw = sw * CAX / 2, hh = sh * 2;
+let spriteBig = false;
+function drawSprite(sp, px, py, th, pixFn, colFn, charFn, big) {
+  const AX = big ? CAX : ASP, AY = big ? 2 : 1, putFn = big ? putC : put;
+  const sw = sp.w, sh = sp.h, cs = Math.cos(th), sn = Math.sin(th), hw = sw * AX / 2, hh = sh * AY;
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
   for (const [lx, ly] of [[-hw, 0], [hw, 0], [-hw, hh], [hw, hh]]) {
     const wx = px + lx * cs - ly * sn, wy = py + lx * sn + ly * cs;
     minx = Math.min(minx, wx); maxx = Math.max(maxx, wx); miny = Math.min(miny, wy); maxy = Math.max(maxy, wy);
   }
-  spriteTop.clear();
-  for (let r = Math.floor(miny / 2) - 1; r <= maxy / 2 + 1; r++) {
-    for (let c = Math.floor(minx / CAX) - 1; c <= maxx / CAX + 1; c++) {
-      const dx = (c + 0.5) * CAX - px, dy = (r + 0.5) * 2 - py;
+  spriteTop.clear(); spriteBig = big;
+  for (let r = Math.floor(miny / AY) - 1; r <= maxy / AY + 1; r++) {
+    for (let c = Math.floor(minx / AX) - 1; c <= maxx / AX + 1; c++) {
+      const dx = (c + 0.5) * AX - px, dy = (r + 0.5) * AY - py;
       const lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
-      const sy = Math.floor(ly / 2); if (sy < 0 || sy >= sh) continue;
-      const sx = Math.floor(lx / CAX + sw / 2); if (sx < 0 || sx >= sw) continue;
+      const sy = Math.floor(ly / AY); if (sy < 0 || sy >= sh) continue;
+      const sx = Math.floor(lx / AX + sw / 2); if (sx < 0 || sx >= sw) continue;
       const m = pixFn(sx, sy);
       if (m === '.') continue;
       colFn(m, sx, sy);
-      if (putC(c, r, charFn(m, sx, sy), OR, OG, OB) >= 0 && !spriteTop.has(c)) spriteTop.set(c, r);
+      if (putFn(c, r, charFn(m, sx, sy), OR, OG, OB) >= 0 && !spriteTop.has(c)) spriteTop.set(c, r);
     }
   }
 }
 // a little snow on top of whatever the last sprite drew
 function snowCap(amount) {
   if (amount < 0.02) return;
+  const putFn = spriteBig ? putC : put, chs = spriteBig ? cch : chB, cols = spriteBig ? CC : COLS;
   for (const [c, r] of spriteTop) {
     if (r < 1 || hash(c, r) > amount * 0.95) continue;
-    if (cch[(r - 1) * CC + c] && crB[(r - 1) * CC + c] > 60) continue;
-    putC(c, r - 1, hash(c, 3) < 0.6 ? 95 : 46, 230, 238, 255);
+    if (spriteBig && chs[(r - 1) * cols + c] && crB[(r - 1) * cols + c] > 60) continue;
+    putFn(c, r - 1, hash(c, 3) < 0.6 ? 95 : 46, 230, 238, 255);
   }
 }
 const groundAt = x => surf[clamp(Math.floor(x / ASP), 0, COLS - 1)];
 // the world y where a sprite of height h must start so it stands on the ground at x
-const standTop = (x, h) => Math.floor(groundAt(x)) + 1.5 - h * 2;
+const standTop = (x, h, big) => big ? Math.floor(groundAt(x)) + 1.5 - h * 2 : Math.floor(groundAt(x)) + 1 - h;
 
-function drawProp(sp, x, th, snowcap, keep) {
+function drawProp(sp, x, th, snowcap, keep, big) {
   if (x < 2 || x > WW - 2) return;
-  const top = standTop(x, sp.h);
+  const top = standTop(x, sp.h, big);
   const amb = P.ambient;
   drawSprite(sp, x, top, th,
     (sx, sy) => (keep === undefined || hash(sx * 5, sy * 3 + 1) < keep ? sp.mat[sy][sx] : '.'),
     (m, sx) => { const col = sp.mats[m].col; const k = 1.08 - (sx / sp.w) * 0.25; OR = col[0] * k * amb[0]; OG = col[1] * k * amb[1]; OB = col[2] * k * amb[2]; },
-    (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); const s = sp.mats[m].ch; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); });
+    (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); const s = sp.mats[m].ch; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); },
+    big);
   snowCap(snowcap);
 }
 
 // where the lantern stands and how bright its flame is this frame
 function lanternLight() {
-  const x = LY.lantern, top = standTop(x, LANTERN.h);
-  return { x, y: top + 3, top, flick: 0.82 + 0.18 * vnoise(T * 6, 2.5) };
+  const x = LY.lantern, top = standTop(x, LANTERN.h, false);
+  return { x, y: top + 2.5, top, flick: 0.82 + 0.18 * vnoise(T * 6, 2.5) };
 }
 function drawLantern(lc) {
   drawSprite(LANTERN, lc.x, lc.top, 0,
@@ -1234,14 +1232,14 @@ function drawLantern(lc) {
       const a = LANTERN.art[sy][sx];
       if (a !== ' ') return cc(a);
       const s = LANTERN.mats[m].ch; return cc(s[(Math.floor(T * 9 + sy * 3) % s.length + s.length) % s.length]);
-    });
+    }, false);
   snowCap(P.branchSnow);
 }
 
 // the knight, resting against the trunk
 let knightInfo = null;
 function drawKnight() {
-  const x = LY.knight, top = standTop(x, KH);
+  const x = LY.knight, top = standTop(x, KH, true);
   const plumeShift = Math.round(clamp(-WIND * 1.5, -2, 2));
   const GL = ((T * 5) % 60) - 14;
   const kn = P.knight;
@@ -1263,38 +1261,59 @@ function drawKnight() {
       const a = KNIGHT_ART[sy][sy <= 0 ? clamp(sx - plumeShift, 0, KW - 1) : sx];
       if (a !== ' ' && !OVLMAT[m]) return cc(a);
       const s = KCH[m]; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]);
-    });
-  knightInfo = { visor: [x + 4.5 * LY.face, top + 8.5] };
+    }, true);
+  // the slit of his visor, where his breath comes out
+  knightInfo = { visor: [x, top + 7] };
+}
+
+// his breath in the cold: little clouds, big like him, rising from the visor
+function drawBreath() {
+  for (const p of parts) {
+    if (p.t !== 'puff') continue;
+    const a = p.age / p.max, k = Math.pow(1 - a, 0.6) * (0.55 + 0.45 * Math.min(1, P.breath * 1.4));
+    const ch = a < 0.25 ? 111 : a < 0.6 ? 126 : a < 0.85 ? 45 : 46;
+    putC(Math.floor(p.x / CAX), Math.floor(p.y / 2), ch, 228 * k + 10, 236 * k + 10, 252 * k + 12);
+  }
 }
 
 function drawParticles(lights) {
   for (const p of parts) {
-    const c = Math.floor(p.x / CAX), r = Math.floor(p.y / 2);
+    const c = Math.floor(p.x / ASP), r = Math.floor(p.y);
     if (p.t === 'firefly') {
       const fade = Math.min(1, p.age / 1.2, (p.max - p.age) / 1.2);
       const pulse = Math.pow(0.5 + 0.5 * Math.sin(T * p.f * 2.2 + p.ph), 3) * fade;
       if (pulse < 0.05) continue;
-      putC(c, r, pulse > 0.6 ? 42 : pulse > 0.3 ? 43 : 46, 210 * pulse + 30, 255 * pulse + 20, 120 * pulse);
+      put(c, r, pulse > 0.6 ? 42 : pulse > 0.3 ? 43 : 46, 210 * pulse + 30, 255 * pulse + 20, 120 * pulse);
       if (pulse > 0.3) lights.push({ x: p.x, y: p.y, rad: 5, col: [170, 255, 110], amt: pulse * 0.5 });
     } else if (p.t === 'puff') {
-      const k = 1 - p.age / p.max;
-      putC(c, r, p.age < 0.8 ? 126 : 46, 220 * k, 228 * k, 240 * k);
+      continue;                                // drawn on the big grid, see drawBreath
     } else if (p.t === 'spray') {
       const k = 1 - p.age / p.max;
       pal3(P.water, 0.85);
-      putC(c, r, p.ch, OR * k, OG * k, OB * k);
+      put(c, r, p.ch, OR * k, OG * k, OB * k);
     } else if (p.t === 'float') {
       const k = Math.min(1, (p.max - p.age) / 2);
-      putC(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
+      put(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
     } else {
-      putC(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
+      put(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
     }
   }
 }
 
+// add a light to both grids
 function applyLight(L) {
-  const c0 = Math.max(0, Math.floor((L.x - L.rad) / CAX)), c1 = Math.min(CC - 1, Math.floor((L.x + L.rad) / CAX));
-  const r0 = Math.max(0, Math.floor((L.y - L.rad) / 2)), r1 = Math.min(CR - 1, Math.floor((L.y + L.rad) / 2));
+  let c0 = Math.max(0, Math.floor((L.x - L.rad) / ASP)), c1 = Math.min(COLS - 1, Math.floor((L.x + L.rad) / ASP));
+  let r0 = Math.max(0, Math.floor(L.y - L.rad)), r1 = Math.min(ROWS - 1, Math.floor(L.y + L.rad));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const i = r * COLS + c;
+    if (!chB[i]) continue;
+    const d = Math.hypot((c + 0.5) * ASP - L.x, r + 0.5 - L.y) / L.rad;
+    if (d >= 1) continue;
+    const f = (1 - d) * (1 - d) * L.amt;
+    rB[i] += L.col[0] * f; gB[i] += L.col[1] * f; bB[i] += L.col[2] * f;
+  }
+  c0 = Math.max(0, Math.floor((L.x - L.rad) / CAX)); c1 = Math.min(CC - 1, Math.floor((L.x + L.rad) / CAX));
+  r0 = Math.max(0, Math.floor((L.y - L.rad) / 2)); r1 = Math.min(CR - 1, Math.floor((L.y + L.rad) / 2));
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const i = r * CC + c;
     if (!cch[i]) continue;
@@ -1305,22 +1324,31 @@ function applyLight(L) {
   }
 }
 
-// stamp every character's mask, in its colour, into one image
+// stamp every character's mask, in its colour, into one image:
+// the small scene first, leaving out what the big characters cover, then the big ones
+function stamp(base, offs, al, R, G, B) {
+  const r = R > 255 ? 255 : R | 0, g = G > 255 ? 255 : G | 0, b = B > 255 ? 255 : B | 0;
+  if (r + g + b < 14) return;
+  const rgb = (b << 16) | (g << 8) | r;
+  for (let k = 0; k < offs.length; k++) buf32[base + offs[k]] = (al[k] << 24) | rgb;
+}
 function flush() {
   buf32.fill(0);
-  const rowPix = CHP * PW;
+  const rowF = CHPF * PW;
+  for (let i = 0; i < N; i++) {
+    const ch = chB[i];
+    if (!ch) continue;
+    const c = i % COLS, row = (i / COLS) | 0;
+    if (cch[(row >> 1) * CC + (c >> 1)]) continue;
+    const offs = glyphOff[ch];
+    if (offs) stamp(row * rowF + c * CWPF, offs, glyphA[ch], rB[i], gB[i], bB[i]);
+  }
+  const rowB = CHP * PW;
   for (let i = 0; i < NC; i++) {
     const ch = cch[i];
     if (!ch) continue;
-    const r = crB[i] > 255 ? 255 : crB[i] | 0, g = cgB[i] > 255 ? 255 : cgB[i] | 0, b = cbB[i] > 255 ? 255 : cbB[i] | 0;
-    if (r + g + b < 14) continue;
-    const offs = glyphOff[ch];
-    if (!offs) continue;
-    const al = glyphA[ch];
-    const c = i % CC, row = (i / CC) | 0;
-    const base = row * rowPix + c * CWP;
-    const rgb = (b << 16) | (g << 8) | r;
-    for (let k = 0; k < offs.length; k++) buf32[base + offs[k]] = (al[k] << 24) | rgb;
+    const offs = glyphOffB[ch];
+    if (offs) stamp(((i / CC) | 0) * rowB + (i % CC) * CWP, offs, glyphAB[ch], crB[i], cgB[i], cbB[i]);
   }
   fx.putImageData(img, 0, 0);
 }
@@ -1337,18 +1365,19 @@ function render() {
   drawWood();
   drawLeaves();
   const lc = lanternLight();
+  if (P.snowman > 0.02) drawProp(SNOWMAN, LY.snowman, 0, 0, P.snowman, false);
   if (fallsScene) drawPool(mx, lc);
   drawGrass();
-  if (fallsScene) drawMist();
-  downsample();
-  // the knight and his things, resting by the tree, drawn straight on the big grid
-  drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow);
-  drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow);
-  if (P.snowman > 0.02) drawProp(SNOWMAN, LY.snowman, 0, 0, P.snowman);
-  drawKnight();
   drawLantern(lc);
   const lights = [];
   drawParticles(lights);
+  if (fallsScene) drawMist();
+  // the knight and his things, resting by the tree, in big characters on top
+  cch.fill(0);
+  drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow, undefined, true);
+  drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow, undefined, true);
+  drawKnight();
+  drawBreath();
   const L = { x: lc.x, y: lc.y, rad: 30, col: [255, 160, 70], amt: 0.75 * P.lantern * lc.flick };
   applyLight(L);
   for (const l of lights) applyLight(l);
