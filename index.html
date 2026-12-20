@@ -40,13 +40,13 @@
   <span class="sep"></span>
   <button id="auto" title="cycle the seasons on their own (space)">&#8635; auto</button>
 </div>
-<div id="hint">1-4 seasons &middot; T / W scene &middot; space auto &middot; click to push the swing</div>
+<div id="hint">1-4 seasons &middot; T / W scene &middot; space auto &middot; click for a gust of wind</div>
 <script>
 'use strict';
 /* ==================================================================
    ASCII Seasons
-   A cozy ASCII night: an old tree (or a waterfall), a knight on a
-   rope swing, and four seasons that change the whole scene.
+   A cozy ASCII night: an old tree (or a waterfall), a knight resting
+   against its trunk, and four seasons that change the whole scene.
    Everything is drawn into a character grid, then onto a canvas
    with a soft bloom.
    ================================================================== */
@@ -112,7 +112,7 @@ const SEASONS = {
     water: [[28, 46, 76], [120, 160, 204], [228, 242, 255]], waterSpeed: 0.4, frozen: 0.55,
     ambient: [0.86, 0.93, 1.12], lantern: 1.0,
     snow: 2.4, petal: 0, leafRate: 0, firefly: 0, breath: 1,
-    snowKeep: 1, leafKeep: 0, snowman: 1, ropeFlowers: 0, wind: 1.0,
+    snowKeep: 1, leafKeep: 0, snowman: 1, wind: 1.0,
     knight: {
       h: [140, 156, 188], H: [214, 224, 246], v: [16, 20, 36], d: [55, 64, 92], a: [128, 144, 176], A: [206, 218, 244],
       g: [112, 122, 152], t: [42, 64, 142], T: [222, 230, 248], b: [70, 54, 44], w: [118, 84, 56], c: [30, 40, 86],
@@ -132,7 +132,7 @@ const SEASONS = {
     water: [[16, 46, 76], [68, 148, 200], [205, 238, 255]], waterSpeed: 1, frozen: 0,
     ambient: [1.05, 0.95, 1.04], lantern: 0.6,
     snow: 0, petal: 2.4, leafRate: 0, firefly: 0.18, breath: 0,
-    snowKeep: 0, leafKeep: 0, snowman: 0, ropeFlowers: 1, wind: 0.8,
+    snowKeep: 0, leafKeep: 0, snowman: 0, wind: 0.8,
     knight: {
       h: [170, 175, 186], H: [228, 228, 238], v: [22, 20, 30], d: [70, 70, 86], a: [160, 165, 178], A: [222, 222, 234],
       g: [140, 140, 156], t: [70, 136, 82], T: [246, 216, 96], b: [92, 66, 46], w: [132, 92, 60], c: [54, 104, 70],
@@ -152,7 +152,7 @@ const SEASONS = {
     water: [[8, 50, 64], [44, 164, 176], [190, 252, 242]], waterSpeed: 1.05, frozen: 0,
     ambient: [0.95, 1.05, 1.0], lantern: 0.5,
     snow: 0, petal: 0, leafRate: 0.12, firefly: 1.0, breath: 0,
-    snowKeep: 0, leafKeep: 0, snowman: 0, ropeFlowers: 0.35, wind: 0.6,
+    snowKeep: 0, leafKeep: 0, snowman: 0, wind: 0.6,
     knight: {
       h: [196, 190, 176], H: [240, 234, 218], v: [20, 20, 26], d: [80, 76, 66], a: [186, 180, 166], A: [236, 230, 212],
       g: [150, 145, 130], t: [56, 116, 188], T: [255, 216, 82], b: [96, 70, 46], w: [140, 100, 66], c: [50, 86, 152],
@@ -172,10 +172,10 @@ const SEASONS = {
     water: [[12, 32, 40], [58, 116, 126], [236, 214, 164]], waterSpeed: 0.9, frozen: 0,
     ambient: [1.1, 0.98, 0.84], lantern: 1.0,
     snow: 0, petal: 0, leafRate: 2.4, firefly: 0, breath: 0.35,
-    snowKeep: 0, leafKeep: 1, snowman: 0, ropeFlowers: 0, wind: 1.1,
+    snowKeep: 0, leafKeep: 1, snowman: 0, wind: 1.1,
     knight: {
-      h: [176, 140, 96], H: [236, 206, 156], v: [26, 15, 8], d: [80, 55, 30], a: [166, 130, 86], A: [232, 200, 148],
-      g: [130, 96, 60], t: [152, 40, 35], T: [242, 186, 70], b: [80, 50, 30], w: [130, 86, 50], c: [126, 35, 30],
+      h: [168, 160, 150], H: [232, 226, 214], v: [26, 15, 8], d: [74, 60, 48], a: [156, 148, 138], A: [226, 218, 202],
+      g: [124, 104, 84], t: [152, 40, 35], T: [242, 186, 70], b: [80, 50, 30], w: [130, 86, 50], c: [126, 35, 30],
       p: [236, 116, 46], s: [226, 126, 40], n: [242, 246, 255], f: [255, 150, 192], F: [255, 232, 120], l: [242, 172, 52],
       k: [120, 170, 235], y: [255, 190, 70]
     }
@@ -187,61 +187,64 @@ const GROUNDCH = { winter: '~-_.=:', spring: ",.;:'`", summer: ",.;:'\"", fall: 
 const ORDER = ['winter', 'spring', 'summer', 'fall'];
 
 // ---------- sprites ----------
-// The knight, sitting on his swing. One cell per character; '.' is empty.
+// Sprites are drawn straight onto the big character grid, one cell per character.
+// The knight, sitting cross-legged with his back against the trunk.
+// KNIGHT_ART gives the outline characters; a space is filled from the material
+// underneath it in KNIGHT, where '.' is empty.
 //  p plume  h/H helm  v visor  d shadow  a/A armor  g gauntlet  t/T tabard
-//  c cloak  b belt & boots  w plank
-const KNIGHT = [
-  '.............pp.............',
-  '............pppp............',
-  '.............pp.............',
-  '...........hhhhhh...........',
-  '..........hHHhhhhh..........',
-  '.........hHhhhhhhhh.........',
-  '.........hvvvvvvvvh.........',
-  '.........hhhhvvhhhh.........',
-  '.........hhhhhhhhhh.........',
-  '..........dhhhhhhd..........',
-  '.g.......aAaddddaAa.......g.',
-  '.gaaaaaaaAAaattaaAAaaaaaaag.',
-  '.gaaaaaaAAattTTttaAAaaaaaag.',
-  '......aaAAattTTttaAAaa......',
-  '.....cdaaattTTTTttaaadc.....',
-  '.....cccaattTTTTttaaccc.....',
-  '....ccccdattttttttadcccc....',
-  '....ccccbbbbbbbbbbbbcccc....',
-  '...ccccaaaAAaaaaAAaaacccc...',
-  'wwwwwwwaaaaaaddaaaaaawwwwwww',
-  'wwwwwwwdAAAad..dAAAadwwwwwww',
-  '........aaaa....aaaa........',
-  '........aAaa....aaAa........',
-  '........aAaa....aaAa........',
-  '........daad....daad........',
-  '.......bbbbb....bbbbb.......',
-  '.......bbbbbb..bbbbbb.......'
+//  c cloak  b belt & boots
+const KNIGHT_ART = [
+  '        ,~,        ',
+  '       _/ \\_       ',
+  '      /     \\      ',
+  '      |     |      ',
+  '      \\  |  /      ',
+  "   .--'\\   /'--.   ",
+  '  /   \\ | | /   \\  ',
+  '  |   | | | |   |  ',
+  '  |   | | | |   |  ',
+  '  (  )=======(  )  ',
+  ' _/             \\_ ',
+  '(==)           (==)',
+  '  \'"-----------"\'  '
 ];
-const KW = 28, KH = KNIGHT.length;
+const KNIGHT = [
+  '........ppp........',
+  '.......hhhhh.......',
+  '......hHHhhhh......',
+  '......hvvvvvh......',
+  '......hhhdhhh......',
+  '...aaaadddddaaaa...',
+  '..aAAaadtTtdaaaaa..',
+  '..aAaaadtTtdaaaaa..',
+  '..aAaaadtTtdaaada..',
+  '..ggggbbbbbbbgggg..',
+  '.aaaaaaaAAaaaaaaaa.',
+  'bbbbaaaAaaaAaaabbbb',
+  '..ccccccccccccccc..'
+];
+const KW = KNIGHT[0].length, KH = KNIGHT.length;
 function overlay(rows) {                 // sparse row map -> full grid
   const g = [];
   for (let i = 0; i < KH; i++) g.push(rows[i] || '.'.repeat(KW));
   return g;
 }
 const SCARF = {
-  9: '..........ssssssss..........',
-  10: '...........ssssss...........',
-  11: '..............ss............',
-  12: '..............sss...........',
-  13: '...............ss...........'
+  5: '......sssssss......',
+  6: '........ss.........',
+  7: '.........s.........'
 };
 // seasonal touches on the knight: snow & a knitted scarf, a flower crown,
 // a little bluebird on his helm, an autumn scarf with a stray leaf
 const OVL = {
-  winter: overlay(Object.assign({ 3: '...........nnnnnn...........' }, SCARF)),
-  spring: overlay({ 3: '..........FflfFlfF..........' }),
-  summer: overlay({ 1: '................ky..........', 2: '...............kk...........' }),
-  fall: overlay(Object.assign({ 4: '...............l............' }, SCARF))
+  winter: overlay(Object.assign({}, SCARF, { 1: '.......nnnnn.......', 5: '...nnnsssssssnnn...' })),
+  spring: overlay({ 1: '.......FfFfF.......' }),
+  summer: overlay({ 0: '...........ky......' }),
+  fall: overlay(Object.assign({ 2: '..........l........' }, SCARF))
 };
+const OVLMAT = { s: 1, n: 1, f: 1, F: 1, l: 1, k: 1, y: 1 };
 const KCH = {
-  h: '#%#', H: '@', v: '=-', d: '+', a: '#%', A: '@', g: '@', t: 'xX', T: '*', b: '=', w: '=', c: '%X',
+  h: '#%#', H: '@', v: '=-', d: ':+', a: '#%', A: '@', g: '@', t: 'xX', T: '*', b: '=', c: '%X',
   p: '~}', s: '#8', n: 'o*', f: '*', F: 'o', l: '&', k: '@', y: '>'
 };
 const METAL = { h: 1, H: 1, a: 1, A: 1, g: 1, d: 1 };
@@ -253,8 +256,8 @@ const SWORD = sprite(
   { y: { ch: '#', col: [224, 182, 84] }, l: { ch: 'H', col: [118, 74, 42] }, s: { ch: '|', col: [168, 178, 200] }, S: { ch: ':', col: [226, 232, 244] } }
 );
 const SHIELD = sprite(
-  ['         ', '         ', '         ', '         ', '         ', '         ', '         ', '         ', '         '],
-  ['eeeeeeeee', 'errrYuuue', 'errrYuuue', 'eYYYYYYYe', 'errrYuuue', '.errYuue.', '..erYue..', '...eYe...', '....e....'],
+  ['       ', '       ', '       ', '       ', '       ', '       ', '       '],
+  ['eeeeeee', 'errYuue', 'eYYYYYe', 'errYuue', '.erYue.', '..eYe..', '...e...'],
   { e: { ch: '#', col: [110, 104, 100] }, r: { ch: '%X', col: [150, 38, 36] }, u: { ch: '%X', col: [44, 66, 140] }, Y: { ch: '+', col: [232, 190, 86] } }
 );
 const SNOWMAN = sprite(
@@ -263,9 +266,9 @@ const SNOWMAN = sprite(
   { k: { ch: '#', col: [40, 42, 56] }, W: { ch: '@%&8', col: [222, 232, 252] }, N: { ch: '>', col: [255, 140, 40] }, s: { ch: '~', col: [205, 58, 62] }, b: { ch: '-', col: [120, 84, 54] } }
 );
 const LANTERN = sprite(
-  ['  |  ', ' /^\\ ', '|[ ]|', '|[ ]|', ' \\_/ '],
-  ['..m..', '.mmm.', 'mgfgm', 'mgfgm', '.mmm.'],
-  { m: { ch: '#', col: [92, 78, 62] }, g: { ch: '[', col: [255, 156, 64] }, f: { ch: '*oO@', col: [255, 214, 120] } }
+  [' A ', '[ ]', '[ ]', "'-'"],
+  ['.m.', 'mfm', 'mfm', 'mmm'],
+  { m: { ch: '#', col: [120, 100, 76] }, f: { ch: '*oO@', col: [255, 214, 120] } }
 );
 
 // ---------- canvas & grid ----------
@@ -278,6 +281,8 @@ const NONE = 1e9;
 
 let W = 0, H = 0, DPR = 1, COLS = 0, ROWS = 0, CW = 0, CH = 0, ASP = 0.6, WW = 0, OY = 0, GX = 0, GY = 0, N = 0;
 let CWP = 4, CHP = 8, PW = 0, PH = 0, img = null, buf32 = null;
+// the big grid that is actually shown: CC x CR cells, each covering 2x2 fine cells
+let CC = 0, CR = 0, NC = 0, CAX = 1, cch, crB, cgB, cbB;
 const glyphOff = [], glyphA = [];            // per character: pixel offsets and coverage
 
 // draw every printable character once, white, and keep its coverage mask
@@ -293,7 +298,7 @@ function buildGlyphs() {
     const offs = [], al = [];
     for (let y = 0; y < CHP; y++) for (let x = 0; x < CWP; x++) {
       const a = d[(y * CWP + x) * 4 + 3];
-      if (a > 10) { offs.push(y * PW + x); al.push(Math.min(255, a * 1.15)); }
+      if (a > 10) { offs.push(y * PW + x); al.push(Math.min(255, a * 1.25)); }
     }
     glyphOff[code] = Int32Array.from(offs); glyphA[code] = Uint8Array.from(al);
   }
@@ -312,24 +317,26 @@ let POOLR = 0;                              // first row of the pool's water
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
-  ROWS = Math.max(128, Math.ceil(196 * H / W));
-  // whole device pixels per cell, so glyphs can be stamped straight into an image
-  CHP = Math.max(4, Math.round(H * DPR / ROWS));
+  if (!W || !H) { requestAnimationFrame(resize); return; }   // not laid out yet
+  CR = Math.max(64, Math.ceil(98 * H / W)); ROWS = CR * 2;
+  // whole device pixels per big cell, so glyphs can be stamped straight into an image
+  CHP = Math.max(6, Math.round(H * DPR / CR));
   fx.font = `${CHP}px ${FONT}`;
-  CWP = Math.max(2, Math.round(fx.measureText('M').width));
-  COLS = Math.ceil(W * DPR / CWP);
+  CWP = Math.max(3, Math.round(fx.measureText('M').width));
+  CC = Math.ceil(W * DPR / CWP); COLS = CC * 2;
   CH = H / ROWS; CW = W / COLS;
-  ASP = CW / CH; WW = COLS * ASP;
+  ASP = CW / CH; WW = COLS * ASP; CAX = 2 * ASP;
   OY = 8 + (ROWS - 128) * 0.7; GY = Math.floor(OY + 103); GX = WW * 0.46;
   cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
-  PW = COLS * CWP; PH = ROWS * CHP;
+  PW = CC * CWP; PH = CR * CHP;
   fg.width = PW; fg.height = PH;
   img = fx.createImageData(PW, PH); buf32 = new Uint32Array(img.data.buffer);
   buildGlyphs();
   gl.width = Math.ceil(W / 4); gl.height = Math.ceil(H / 4);
   gl2.width = Math.ceil(W / 10); gl2.height = Math.ceil(H / 10);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  N = COLS * ROWS;
+  N = COLS * ROWS; NC = CC * CR;
+  cch = new Uint8Array(NC); crB = new Float32Array(NC); cgB = new Float32Array(NC); cbB = new Float32Array(NC);
   chB = new Uint8Array(N); rB = new Float32Array(N); gB = new Float32Array(N); bB = new Float32Array(N);
   dens = new Float32Array(N); lite = new Float32Array(N); woodM = new Uint8Array(N);
   surf = new Float32Array(COLS); baseSurf = new Float32Array(COLS);
@@ -341,6 +348,23 @@ function resize() {
   settle(80);
 }
 
+// the knight sits against one side of the trunk with the lantern beside him;
+// the shield leans on the other side of the trunk, the sword stands just past it.
+// side = 1 puts the knight on the right of the trunk.
+function propsAround(side) {
+  const D = side;
+  LY.face = D;
+  LY.knight = TR.x + D * (KW * CAX / 2 - 1.5);
+  LY.lantern = LY.knight + D * (KW * CAX / 2 + 2.5);
+  // find the trunk's edge where the top of the shield rests on it
+  const sh = SHIELD.w * CAX / 2, th = D * 0.13;
+  const f = (1 + (SHIELD.h * 2 - 1) / TR.s) / 51;
+  const w = 7 - 3.4 * f + (f < 0.1 ? 2.2 * (1 - f / 0.1) : 0);
+  const edge = TR.x + TR.dir * TR.s * Math.sin(f * Math.PI * 1.2) * 1.4 - D * TR.s * w / 2;
+  LY.shield = { x: edge - D * (sh * Math.cos(th) - 0.3), th };
+  LY.sword = { x: LY.shield.x - D * (sh + SWORD.w * CAX / 2 + 2.5), th: 0 };
+}
+
 // build everything that depends on the scene and the screen size
 function layout() {
   cliffTop.fill(NONE); isPool.fill(0);
@@ -348,22 +372,23 @@ function layout() {
     TR = { x: GX, y: GY, s: 1, dir: 1 };
     LY = {
       mountain: 0, moonX: Math.max(12, GX - 82), moonY: GY - 88,
-      shield: { x: GX - 7.6, th: 0.16 }, sword: { x: GX + 54, th: -0.05 }, snowman: GX - 60
+      snowman: GX - 60
     };
+    propsAround(1);
     for (let c = 0; c < COLS; c++) {
       const x = (c + 0.5) * ASP;
       baseSurf[c] = GY + 0.7 * Math.sin(x * 0.045 + 1) + 0.45 * Math.sin(x * 0.13 + 2.2);
     }
   } else {
-    const poolL = WW * 0.08, poolR = WW * 0.71, cliffR = WW * 0.5;
+    const poolL = WW * 0.08, poolR = WW * 0.69, cliffR = WW * 0.5;
     const wfL = WW * 0.245, wfR = WW * 0.35;
     POOLR = GY - 7;
-    TR = { x: WW * 0.8, y: POOLR - 1.5, s: 0.84, dir: -1 };
+    TR = { x: WW * 0.83, y: POOLR - 1.5, s: 0.84, dir: -1 };
     LY = {
       mountain: 1, moonX: WW * 0.52, moonY: GY - 92,
-      poolL, poolR, cliffR, wfL, wfR,
-      shield: { x: TR.x + 6.6, th: -0.16 }, sword: { x: poolR + 5, th: 0.05 }, snowman: TR.x + 25
+      poolL, poolR, cliffR, wfL, wfR, snowman: TR.x + 30
     };
+    propsAround(-1);
     for (let c = 0; c < COLS; c++) {
       const x = (c + 0.5) * ASP;
       baseSurf[c] = TR.y + 0.5 * Math.sin(x * 0.07 + 1) + 0.35 * Math.sin(x * 0.19 + 2.2);
@@ -412,7 +437,6 @@ function makeStars() {
 // then placed with TR (position, scale, facing) every frame.
 const CAN_Y = -70, CAN_RX = 64, CAN_RY = 28;
 function limbY(x) { const u = clamp((x - 2) / 44, 0, 1); return -42 - u * 6 - Math.sin(Math.PI * u) * 1.5; }
-const PIVOT_X = 33, LANTERN_X = 15;
 const tx = x => TR.x + TR.dir * TR.s * x;
 const ty = y => TR.y + TR.s * y;
 
@@ -461,7 +485,7 @@ function buildTree() {
   const t0 = trunk[trunk.length - 1].x;
   for (const o of [-1.15, -0.6, -0.12, 0.38, 0.95]) grow(t0 + o * 1.5, -50 + Math.abs(o) * 2, -Math.PI / 2 + o, 22 + rnd() * 5, 3.2, 4);
   grow(-1.5, -40, -Math.PI + 0.55, 26, 2.6, 3);
-  // the swing limb, built by hand so the rope point is known
+  // a long low limb reaching out over the knight
   const limb = [];
   for (let x = 1; x <= 47; x += 3) limb.push({ x, y: limbY(x), w: 3 - 2 * clamp((x - 1) / 46, 0, 1) });
   branches.push(limb);
@@ -519,7 +543,6 @@ function put(c, r, code, R, G, B) {
   chB[i] = code; rB[i] = R; gB[i] = G; bB[i] = B;
   return i;
 }
-const putW = (wx, wy, code, R, G, B) => put(Math.floor(wx / ASP), Math.floor(wy), code, R, G, B);
 
 // ---------- particles ----------
 let parts = [];
@@ -557,7 +580,7 @@ function spawn(t, extra) {
     else { p.x = TR.x + (rand() - 0.5) * 150 * TR.s; p.y = TR.y - 2 - rand() * 36; }
     p.max = 6 + rand() * 9;
   } else if (t === 'puff') {
-    p.x = extra[0]; p.y = extra[1]; p.max = 1.8; p.ch = 126;
+    p.x = extra[0]; p.y = extra[1]; p.max = 2.2; p.ch = 126;
   } else if (t === 'spray') {
     p.x = LY.wfL + rand() * (LY.wfR - LY.wfL); p.y = POOLR - 0.5;
     p.vx = (rand() - 0.5) * 9; p.vy = -(3 + rand() * 7); p.max = 3;
@@ -578,7 +601,7 @@ function updateParts(dt) {
   let ff = 0;
   for (const p of parts) if (p.t === 'firefly') ff++;
   if (ff < P.firefly * 34 * ws && rand() < 0.3) spawn('firefly');
-  if (P.breath > 0.05 && rand() < dt * 0.32 * P.breath && swingInfo) spawn('puff', swingInfo.visor);
+  if (P.breath > 0.05 && rand() < dt * 0.32 * P.breath && knightInfo) spawn('puff', knightInfo.visor);
 
   const out = [];
   for (const p of parts) {
@@ -597,7 +620,7 @@ function updateParts(dt) {
       p.x += ((vnoise(p.ph * 9, T * 0.45) - 0.5) * 8 + WIND * 0.6) * dt;
       p.y += (vnoise(p.ph * 9 + 17, T * 0.45) - 0.5) * 5.5 * dt;
     } else if (p.t === 'puff') {
-      p.y -= 1.7 * dt; p.x += (0.7 + WIND) * dt;
+      p.y -= 1.9 * dt; p.x += (1.1 * LY.face + WIND) * dt;
     } else if (p.t === 'spray') {
       p.vy += 15 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     } else if (p.t === 'float') {
@@ -638,9 +661,9 @@ function updateParts(dt) {
   }
 }
 
-// ---------- the swing ----------
-let swA = 0.16, swPhase = 0, swingInfo = null;
-function push() { swA = Math.min(0.55, swA + 0.16); }
+// ---------- a gust of wind, on click ----------
+let gust = 0;
+function push() { gust = Math.min(1.8, gust + 1); }
 
 // ---------- main update ----------
 let T = 0, WIND = 0, prevLeaf = P.leafAmt;
@@ -657,8 +680,13 @@ function update(dt) {
   if (drop > 0) { let n = drop * 520 * (WW / 200) * TR.s; while (n-- > 0) spawn('shed'); }
   prevLeaf = P.leafAmt;
   WIND = P.wind * (0.55 * Math.sin(T * 0.33) + 0.3 * Math.sin(T * 0.87 + 1.3) + 0.15 * Math.sin(T * 2.1 + 0.4));
-  swA += (0.16 - swA) * dt * 0.25;
-  swPhase += dt * (2 * Math.PI / 4.3);
+  gust *= Math.exp(-dt * 0.9);
+  WIND += gust * (0.9 + 0.3 * Math.sin(T * 3.1));
+  if (gust > 0.05) {
+    acc.leaf += gust * dt * 26 * clamp(P.leafAmt, 0, 1) * (0.3 + P.leafRate * 0.3);
+    acc.petal += gust * dt * 22 * P.petal;
+    acc.snow += gust * dt * 30 * P.snow;
+  }
   if (auto) { autoT += dt; if (autoT > 20) setSeason(ORDER[(ORDER.indexOf(toKey) + 1) % 4]); }
   // the surface things land on (snow raises it)
   for (let c = 0; c < COLS; c++) {
@@ -1094,70 +1122,94 @@ function drawLeaves() {
   }
 }
 
-// draw a sprite hung from (px,py), rotated by th; L0 = distance from pivot to sprite top
-function drawSprite(sp, px, py, th, L0, pixFn, colFn, charFn) {
-  const sw = sp.w, sh = sp.h, cs = Math.cos(th), sn = Math.sin(th), hw = sw * ASP / 2;
+// ---------- the big grid ----------
+// The scene is worked out on a fine grid, then each 2x2 block becomes one big,
+// readable character: the brightest of the four wins.
+function downsample() {
+  for (let y = 0; y < CR; y++) {
+    const f0 = 2 * y * COLS;
+    for (let x = 0; x < CC; x++) {
+      const o = y * CC + x;
+      let best = -1, bi = -1, n = 0;
+      const a = f0 + 2 * x;
+      for (let q = 0; q < 4; q++) {
+        const i = a + (q & 1) + (q >> 1) * COLS;
+        if (!chB[i]) continue;
+        n++;
+        const s = rB[i] + gB[i] + bB[i];
+        if (s > best) { best = s; bi = i; }
+      }
+      if (bi < 0) { cch[o] = 0; continue; }
+      const k = 0.84 + 0.055 * n;
+      cch[o] = chB[bi]; crB[o] = rB[bi] * k; cgB[o] = gB[bi] * k; cbB[o] = bB[bi] * k;
+    }
+  }
+}
+function putC(c, r, code, R, G, B) {
+  if (c < 0 || c >= CC || r < 0 || r >= CR) return -1;
+  const i = r * CC + c;
+  cch[i] = code; crB[i] = R; cgB[i] = G; cbB[i] = B;
+  return i;
+}
+
+// draw a sprite on the big grid, its top centre at (px,py), tilted by th around that point
+const spriteTop = new Map();                 // column -> top row the last sprite drew there
+function drawSprite(sp, px, py, th, pixFn, colFn, charFn) {
+  const sw = sp.w, sh = sp.h, cs = Math.cos(th), sn = Math.sin(th), hw = sw * CAX / 2, hh = sh * 2;
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-  for (const [lx, ly] of [[-hw, L0], [hw, L0], [-hw, L0 + sh], [hw, L0 + sh]]) {
+  for (const [lx, ly] of [[-hw, 0], [hw, 0], [-hw, hh], [hw, hh]]) {
     const wx = px + lx * cs - ly * sn, wy = py + lx * sn + ly * cs;
     minx = Math.min(minx, wx); maxx = Math.max(maxx, wx); miny = Math.min(miny, wy); maxy = Math.max(maxy, wy);
   }
-  for (let r = Math.floor(miny) - 1; r <= maxy + 1; r++) {
-    for (let c = Math.floor(minx / ASP) - 1; c <= maxx / ASP + 1; c++) {
-      const dx = (c + 0.5) * ASP - px, dy = r + 0.5 - py;
+  spriteTop.clear();
+  for (let r = Math.floor(miny / 2) - 1; r <= maxy / 2 + 1; r++) {
+    for (let c = Math.floor(minx / CAX) - 1; c <= maxx / CAX + 1; c++) {
+      const dx = (c + 0.5) * CAX - px, dy = (r + 0.5) * 2 - py;
       const lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
-      const sy = Math.floor(ly - L0); if (sy < 0 || sy >= sh) continue;
-      const sx = Math.floor(lx / ASP + sw / 2); if (sx < 0 || sx >= sw) continue;
+      const sy = Math.floor(ly / 2); if (sy < 0 || sy >= sh) continue;
+      const sx = Math.floor(lx / CAX + sw / 2); if (sx < 0 || sx >= sw) continue;
       const m = pixFn(sx, sy);
       if (m === '.') continue;
       colFn(m, sx, sy);
-      put(c, r, charFn(m, sx, sy), OR, OG, OB);
+      if (putC(c, r, charFn(m, sx, sy), OR, OG, OB) >= 0 && !spriteTop.has(c)) spriteTop.set(c, r);
     }
   }
-  return minx;
 }
+// a little snow on top of whatever the last sprite drew
+function snowCap(amount) {
+  if (amount < 0.02) return;
+  for (const [c, r] of spriteTop) {
+    if (r < 1 || hash(c, r) > amount * 0.95) continue;
+    if (cch[(r - 1) * CC + c] && crB[(r - 1) * CC + c] > 60) continue;
+    putC(c, r - 1, hash(c, 3) < 0.6 ? 95 : 46, 230, 238, 255);
+  }
+}
+const groundAt = x => surf[clamp(Math.floor(x / ASP), 0, COLS - 1)];
+// the world y where a sprite of height h must start so it stands on the ground at x
+const standTop = (x, h) => Math.floor(groundAt(x)) + 1.5 - h * 2;
 
 function drawProp(sp, x, th, snowcap, keep) {
   if (x < 2 || x > WW - 2) return;
-  const col0 = clamp(Math.floor(x / ASP), 0, COLS - 1);
-  const groundRow = Math.floor(surf[col0]) + 1;
-  const top = groundRow - sp.h;
+  const top = standTop(x, sp.h);
   const amb = P.ambient;
-  const minx = drawSprite(sp, x, top, th, 0,
+  drawSprite(sp, x, top, th,
     (sx, sy) => (keep === undefined || hash(sx * 5, sy * 3 + 1) < keep ? sp.mat[sy][sx] : '.'),
     (m, sx) => { const col = sp.mats[m].col; const k = 1.08 - (sx / sp.w) * 0.25; OR = col[0] * k * amb[0]; OG = col[1] * k * amb[1]; OB = col[2] * k * amb[2]; },
     (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); const s = sp.mats[m].ch; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); });
-  if (snowcap > 0.02) {
-    // a little snow on top of each column of the prop
-    const c0 = Math.floor(minx / ASP) - 1;
-    for (let c = Math.max(0, c0); c < Math.min(COLS, c0 + sp.w + 4); c++) {
-      for (let r = Math.max(1, top - 2); r < groundRow; r++) {
-        if (chB[r * COLS + c]) {
-          if (hash(c, r) < snowcap * 0.95) put(c, r - 1, hash(c, 3) < 0.6 ? 95 : 46, 230, 238, 255);
-          break;
-        }
-      }
-    }
-  }
+  snowCap(snowcap);
 }
 
-function drawSwingAndLantern() {
-  const D = TR.dir, S = TR.s;
-  // --- the lantern, on the same limb nearer the trunk
-  const ly0 = ty(limbY(LANTERN_X));
-  const lpx = tx(LANTERN_X) + swayAt(ly0), lpy = ly0 + 0.6;
-  const lth = 0.07 * Math.sin(T * 1.6) + WIND * 0.05;
-  const chain = 6;
-  for (let k = 0; k < chain; k++) {
-    const wx = lpx - k * Math.sin(lth), wy = lpy + k * Math.cos(lth);
-    putW(wx, wy, k % 2 ? 111 : 124, 96 * P.ambient[0], 84 * P.ambient[1], 70 * P.ambient[2]);
-  }
-  const flick = 0.82 + 0.18 * vnoise(T * 6, 2.5);
-  drawSprite(LANTERN, lpx, lpy, lth, chain,
+// where the lantern stands and how bright its flame is this frame
+function lanternLight() {
+  const x = LY.lantern, top = standTop(x, LANTERN.h);
+  return { x, y: top + 3, top, flick: 0.82 + 0.18 * vnoise(T * 6, 2.5) };
+}
+function drawLantern(lc) {
+  drawSprite(LANTERN, lc.x, lc.top, 0,
     (sx, sy) => LANTERN.mat[sy][sx],
     (m) => {
       const col = LANTERN.mats[m].col;
-      const k = m === 'm' ? 1 : flick * (0.55 + 0.45 * P.lantern);
+      const k = m === 'm' ? 1 : lc.flick * (0.55 + 0.45 * P.lantern);
       OR = col[0] * k; OG = col[1] * k; OB = col[2] * k;
     },
     (m, sx, sy) => {
@@ -1165,42 +1217,20 @@ function drawSwingAndLantern() {
       if (a !== ' ') return cc(a);
       const s = LANTERN.mats[m].ch; return cc(s[(Math.floor(T * 9 + sy * 3) % s.length + s.length) % s.length]);
     });
-  if (P.branchSnow > 0.3) putW(lpx, lpy + chain - 0.2, 95, 232, 240, 255);
-  const lc = { x: lpx - (chain + 2.5) * Math.sin(lth), y: lpy + (chain + 2.5) * Math.cos(lth), flick };
+  snowCap(P.branchSnow);
+}
 
-  // --- the swing
-  const py0 = ty(limbY(PIVOT_X));
-  const px = tx(PIVOT_X) + swayAt(py0), py = py0 + 0.5;
-  const th = swA * Math.sin(swPhase) + WIND * 0.03;
-  const cs = Math.cos(th), sn = Math.sin(th);
-  const L0 = (TR.y - 30) - py;
-  const hw = (KW / 2 - 1.5) * ASP;
-  const ropeLen = L0 + 19.5;
-  const rc = [150 * P.ambient[0], 116 * P.ambient[1], 76 * P.ambient[2]];
-  const FL = [[255, 150, 192], [255, 240, 246], [255, 232, 120]];
-  for (const s of [-1, 1]) {
-    const lx = s * hw;
-    const start = (ty(limbY(PIVOT_X + D * lx / S)) - py0) - 0.3;
-    for (let ly = start; ly <= ropeLen; ly += 0.5) {
-      const wx = px + lx * cs - ly * sn, wy = py + lx * sn + ly * cs;
-      const c = Math.floor(wx / ASP), r = Math.floor(wy);
-      const deco = P.ropeFlowers > 0.02 && hash(c * 3 + s, Math.floor(ly)) < P.ropeFlowers * 0.13;
-      if (deco) {
-        const fc = FL[(hash(c, Math.floor(ly) + 4) * 3) | 0];
-        put(c, r, hash(c, Math.floor(ly)) < 0.5 ? 42 : 38, fc[0], fc[1], fc[2]);
-        if (hash(c + 9, Math.floor(ly)) < 0.4) put(c + s, r, 38, 96, 182, 84);
-      } else {
-        put(c, r, Math.abs(th) > 0.32 ? (th > 0 ? 47 : 92) : (ly - start < 0.6 ? 111 : 124), rc[0], rc[1], rc[2]);
-      }
-    }
-  }
-  const plumeShift = Math.round(-th * 7);
-  const GL = ((T * 7) % 80) - 18;
+// the knight, resting against the trunk
+let knightInfo = null;
+function drawKnight() {
+  const x = LY.knight, top = standTop(x, KH);
+  const plumeShift = Math.round(clamp(-WIND * 1.5, -2, 2));
+  const GL = ((T * 5) % 60) - 14;
   const kn = P.knight;
-  drawSprite({ w: KW, h: KH }, px, py, th, L0,
+  drawSprite({ w: KW, h: KH }, x, top, 0,
     (sx, sy) => {
       const h = hash(sx * 7 + 1, sy * 5 + 2);
-      const sxx = sy <= 2 ? clamp(sx - plumeShift, 0, KW - 1) : sx;
+      const sxx = sy <= 0 ? clamp(sx - plumeShift, 0, KW - 1) : sx;
       const ov = (h < E ? OVL[toKey] : OVL[fromKey])[sy][sxx];
       if (ov !== '.') return ov;
       return KNIGHT[sy][sxx];
@@ -1208,50 +1238,52 @@ function drawSwingAndLantern() {
     (m, sx, sy) => {
       const col = kn[m];
       const k = 1.12 - (sx / KW) * 0.28;
-      const g = METAL[m] ? Math.exp(-((sx * 0.9 + sy * 0.6 - GL) ** 2) / 5) * 0.35 : 0;
+      const g = METAL[m] ? Math.exp(-((sx * 0.9 + sy * 0.6 - GL) ** 2) / 4) * 0.3 : 0;
       OR = col[0] * k + 255 * g; OG = col[1] * k + 250 * g; OB = col[2] * k + 235 * g;
     },
-    (m, sx, sy) => { const s = KCH[m]; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); });
-  const vy = L0 + 7.5;
-  swingInfo = { visor: [px - vy * sn, py + vy * cs], knight: [px - (L0 + 14) * sn, py + (L0 + 14) * cs] };
-  return lc;
+    (m, sx, sy) => {
+      const a = KNIGHT_ART[sy][sy <= 0 ? clamp(sx - plumeShift, 0, KW - 1) : sx];
+      if (a !== ' ' && !OVLMAT[m]) return cc(a);
+      const s = KCH[m]; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]);
+    });
+  knightInfo = { visor: [x + 4.5 * LY.face, top + 8.5] };
 }
 
 function drawParticles(lights) {
   for (const p of parts) {
-    const c = Math.floor(p.x / ASP), r = Math.floor(p.y);
+    const c = Math.floor(p.x / CAX), r = Math.floor(p.y / 2);
     if (p.t === 'firefly') {
       const fade = Math.min(1, p.age / 1.2, (p.max - p.age) / 1.2);
       const pulse = Math.pow(0.5 + 0.5 * Math.sin(T * p.f * 2.2 + p.ph), 3) * fade;
       if (pulse < 0.05) continue;
-      put(c, r, pulse > 0.6 ? 42 : pulse > 0.3 ? 43 : 46, 210 * pulse + 30, 255 * pulse + 20, 120 * pulse);
+      putC(c, r, pulse > 0.6 ? 42 : pulse > 0.3 ? 43 : 46, 210 * pulse + 30, 255 * pulse + 20, 120 * pulse);
       if (pulse > 0.3) lights.push({ x: p.x, y: p.y, rad: 5, col: [170, 255, 110], amt: pulse * 0.5 });
     } else if (p.t === 'puff') {
       const k = 1 - p.age / p.max;
-      put(c, r, p.age < 0.8 ? 126 : 46, 220 * k, 228 * k, 240 * k);
+      putC(c, r, p.age < 0.8 ? 126 : 46, 220 * k, 228 * k, 240 * k);
     } else if (p.t === 'spray') {
       const k = 1 - p.age / p.max;
       pal3(P.water, 0.85);
-      put(c, r, p.ch, OR * k, OG * k, OB * k);
+      putC(c, r, p.ch, OR * k, OG * k, OB * k);
     } else if (p.t === 'float') {
       const k = Math.min(1, (p.max - p.age) / 2);
-      put(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
+      putC(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
     } else {
-      put(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
+      putC(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
     }
   }
 }
 
 function applyLight(L) {
-  const c0 = Math.max(0, Math.floor((L.x - L.rad) / ASP)), c1 = Math.min(COLS - 1, Math.floor((L.x + L.rad) / ASP));
-  const r0 = Math.max(0, Math.floor(L.y - L.rad)), r1 = Math.min(ROWS - 1, Math.floor(L.y + L.rad));
+  const c0 = Math.max(0, Math.floor((L.x - L.rad) / CAX)), c1 = Math.min(CC - 1, Math.floor((L.x + L.rad) / CAX));
+  const r0 = Math.max(0, Math.floor((L.y - L.rad) / 2)), r1 = Math.min(CR - 1, Math.floor((L.y + L.rad) / 2));
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-    const i = r * COLS + c;
-    if (!chB[i]) continue;
-    const d = Math.hypot((c + 0.5) * ASP - L.x, r + 0.5 - L.y) / L.rad;
+    const i = r * CC + c;
+    if (!cch[i]) continue;
+    const d = Math.hypot((c + 0.5) * CAX - L.x, (r + 0.5) * 2 - L.y) / L.rad;
     if (d >= 1) continue;
     const f = (1 - d) * (1 - d) * L.amt;
-    rB[i] += L.col[0] * f; gB[i] += L.col[1] * f; bB[i] += L.col[2] * f;
+    crB[i] += L.col[0] * f; cgB[i] += L.col[1] * f; cbB[i] += L.col[2] * f;
   }
 }
 
@@ -1259,15 +1291,15 @@ function applyLight(L) {
 function flush() {
   buf32.fill(0);
   const rowPix = CHP * PW;
-  for (let i = 0; i < N; i++) {
-    const ch = chB[i];
+  for (let i = 0; i < NC; i++) {
+    const ch = cch[i];
     if (!ch) continue;
-    const r = rB[i] > 255 ? 255 : rB[i] | 0, g = gB[i] > 255 ? 255 : gB[i] | 0, b = bB[i] > 255 ? 255 : bB[i] | 0;
+    const r = crB[i] > 255 ? 255 : crB[i] | 0, g = cgB[i] > 255 ? 255 : cgB[i] | 0, b = cbB[i] > 255 ? 255 : cbB[i] | 0;
     if (r + g + b < 14) continue;
     const offs = glyphOff[ch];
     if (!offs) continue;
     const al = glyphA[ch];
-    const c = i % COLS, row = (i / COLS) | 0;
+    const c = i % CC, row = (i / CC) | 0;
     const base = row * rowPix + c * CWP;
     const rgb = (b << 16) | (g << 8) | r;
     for (let k = 0; k < offs.length; k++) buf32[base + offs[k]] = (al[k] << 24) | rgb;
@@ -1286,16 +1318,19 @@ function render() {
   drawGround();
   drawWood();
   drawLeaves();
-  // the knight's things, resting by the tree
+  const lc = lanternLight();
+  if (fallsScene) drawPool(mx, lc);
+  drawGrass();
+  if (fallsScene) drawMist();
+  downsample();
+  // the knight and his things, resting by the tree, drawn straight on the big grid
   drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow);
   drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow);
   if (P.snowman > 0.02) drawProp(SNOWMAN, LY.snowman, 0, 0, P.snowman);
-  const lc = drawSwingAndLantern();
-  if (fallsScene) drawPool(mx, lc);
-  drawGrass();
+  drawKnight();
+  drawLantern(lc);
   const lights = [];
   drawParticles(lights);
-  if (fallsScene) drawMist();
   const L = { x: lc.x, y: lc.y, rad: 30, col: [255, 160, 70], amt: 0.75 * P.lantern * lc.flick };
   applyLight(L);
   for (const l of lights) applyLight(l);
@@ -1344,6 +1379,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = (now - last) / 1000;
   if (dt < 1 / 62) return;
+  if (!img) return;
   last = now;
   const step = Math.min(dt, 0.1);
   if (fadeDir) {
