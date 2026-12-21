@@ -527,13 +527,13 @@ function spawn(t, extra) {
   } else if (t === 'leaf' || t === 'shed') {
     [p.x, p.y] = randomLeafSpot();
     p.vy = 2.4 + rand() * 2.6;
-    pal3(P.leaf, 0.35 + rand() * 0.6); p.col = [OR, OG, OB];
+    p.shade = 0.35 + rand() * 0.6;           // its color comes from the season, see leafColor
     p.t = 'leaf'; p.set = TUMBLE[(rand() * TUMBLE.length) | 0];
   } else if (t === 'petal') {
     if (rand() < 0.75 && P.leafAmt > 0.3) [p.x, p.y] = randomLeafSpot();
     else { p.x = rand() * WW; p.y = OY - 2; }
     p.vy = 1.6 + rand() * 1.8; p.set = PETALS[(rand() * PETALS.length) | 0];
-    pal3([[236, 134, 176], [255, 190, 215], [255, 240, 246]], rand()); p.col = [OR, OG, OB];
+    p.shade = 0.5 + rand() * 0.45;
   } else if (t === 'firefly') {
     if (SCENE === 'waterfall' && rand() < 0.5) { p.x = LY.poolL + rand() * (LY.poolR - LY.poolL); p.y = POOLR - 2 - rand() * 18; }
     else { p.x = TR.x + (rand() - 0.5) * 150 * TR.s; p.y = TR.y - 2 - rand() * 36; }
@@ -961,7 +961,7 @@ function drawGrass() {
       for (let k = 0; k < lp; k++) {
         if (k + 1 > lp && hash(c, k + 50) > lp - k) break;
         const h = hash(c * 3, k + 7);
-        pal3([[110, 55, 10], [204, 124, 30], [248, 194, 86]], 0.35 + h * 0.6 - k * 0.1);
+        pal3(P.leaf, 0.3 + h * 0.5 - k * 0.1);
         put(c, base - k, cc('&avyx%YoX^'[(hash(c, k) * 10) | 0]), OR * P.ambient[0], OG * P.ambient[1], OB * P.ambient[2]);
       }
     }
@@ -1487,6 +1487,13 @@ function drawBreath() {
   }
 }
 
+// leaves and petals take the color of the season as it is now, not as it was when
+// they let go, so those still in the air turn together with the tree
+function leafColor(p) {
+  if (p.shade !== undefined) pal3(P.leaf, p.shade);
+  else { OR = p.col[0]; OG = p.col[1]; OB = p.col[2]; }
+}
+
 // falling things, fireflies, spray: in the scene's size of character
 function drawParticles(lights) {
   const big = BIGSCENE, putFn = big ? putC : put, AX = big ? CAX : ASP, AY = big ? 2 : 1;
@@ -1506,9 +1513,11 @@ function drawParticles(lights) {
       putFn(c, r, p.ch, OR * k, OG * k, OB * k);
     } else if (p.t === 'float') {
       const k = Math.min(1, (p.max - p.age) / 2);
-      putFn(c, r, p.ch, p.col[0] * k, p.col[1] * k, p.col[2] * k);
+      leafColor(p);
+      putFn(c, r, p.ch, OR * k, OG * k, OB * k);
     } else {
-      putFn(c, r, p.ch, p.col[0], p.col[1], p.col[2]);
+      leafColor(p);
+      putFn(c, r, p.ch, OR, OG, OB);
     }
   }
 }
