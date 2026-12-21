@@ -1,8 +1,9 @@
 # ASCII_Seasons
 
-A cozy, glowing ASCII night scene. A knight in armor sits resting against
-the trunk of an old tree, his shield leaning on the bark, his sword planted
-upright beside it and a lantern glowing at his side, while the seasons turn.
+A cozy, glowing ASCII night scene. A knight in dark steel sits in profile
+against the trunk of an old tree, one arm over his raised knee and the other
+hand on his upright greatsword, eyes glowing behind his visor. His shield
+leans on the bark and a lantern burns by his feet while the seasons turn.
 
 Everything is drawn as text characters on a grid, then put on a canvas with a
 soft bloom, so it glows like an old terminal.
@@ -41,17 +42,20 @@ and the knight's colors and outfit. Switching seasons blends everything
 over about three seconds.
 
 - **Winter**: a full moon and falling snow that piles up. The tree is bare
-  with snow on its branches. The knight's steel armor gets a red knitted
-  scarf, snow on his helm, and his breath puffs out in little clouds. A snowman shows up,
-  and in the waterfall scene the falls and the pool partly freeze.
+  with snow on its branches. Snow settles on the knight's armor,
+  his eyes burn ice blue, he wears a red scarf, and his breath rises in little
+  clouds. A snowman shows up, and in the waterfall scene the falls and the pool partly freeze.
 - **Spring**: a pink twilight and a cherry-blossom canopy shedding petals.
   There's grass full of flowers.
-  The knight wears a green tabard, a flower crown, and a pink plume.
+  The knight has a green cape, a pink plume, a crown of blossoms, and a
+  flowering vine winding up his sword.
 - **Summer**: a deep teal night with the Milky Way, a full green canopy,
-  tall grass, and fireflies. A bluebird sits on the knight's helm.
+  tall grass, and fireflies. The knight has a blue cape and a gold
+  plume, and a bluebird rests on the guard of his sword.
 - **Fall**: a harvest moon and a golden canopy whose leaves fall and pile up
-  on the ground, or drift on the pool. The knight wears
-  a crimson tabard and an orange scarf, with a stray leaf on his helm.
+  on the ground, or drift on the pool. The knight
+  has a crimson cape, an orange scarf, ember eyes, and leaves caught in his
+  armor.
 
 ## The waterfall scene
 
@@ -71,8 +75,7 @@ water and his lantern near the edge.
   two looks, swapped with `G`:
   - **big scene** (the default): the scene is folded into characters twice
     the size (each 2x2 block keeps its brightest character), and the knight
-    is drawn on top in small characters, each of his cells becoming a 2x2
-    block so he keeps his size.
+    is drawn on top in small characters, in finer detail.
   - **big knight**: the scene in small characters, the knight, sword and
     shield in big ones on top.
   His breath in the cold is drawn in the knight's size of character.
@@ -82,6 +85,8 @@ water and his lantern near the edge.
 - Two blurred, downscaled copies of the frame are added on top for the glow.
 - Every season is a set of numbers (palettes, amounts, rates) in `SEASONS`.
   A season change interpolates between two sets, and the knight's outfit
-  is a small overlay on his sprite (`KNIGHT`, `OVL`).
+  changes with it.
+- The knight is built from shapes (plates, limbs, cloth, blade) that are lit
+  and shaded, then turned into characters (`drawKnight`).
 
 Inspired by the ASCII ginkgo-tree animation by leo.code.art.

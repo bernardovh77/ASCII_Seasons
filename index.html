@@ -185,83 +185,14 @@ const SEASONS = {
 };
 const ACCENT = { winter: '#bcd4ff', spring: '#ffb3d1', summer: '#b8f07a', fall: '#f2b54a' };
 const LEAFCH = { winter: '', spring: '*o@&%8+*o', summer: '#%&@WMwm8', fall: 'aAvVxXyY%&#' };
-const GROUNDCH = { winter: '~-_.=:', spring: ",.;:'`", summer: ",.;:'\"", fall: '~^,.%&' };
+// how a falling leaf looks as it turns over: letters face on, a thin line edge on
+const TUMBLE = ['vVyY/', 'aAoe|', 'xXkK\\', 'wWmM-', '&aYv/', '%Xxs\\'];
+const PETALS = ["oec'", 'aoc`', '*ov,', 'uvo~'];
+const GROUNDCH = { winter: '~-_.=:', spring: ",.;:'`", summer: ",.;:'\"", fall: '~^av,.%&yx' };
 const ORDER = ['winter', 'spring', 'summer', 'fall'];
 
 // ---------- sprites ----------
-// The knight, sword and shield use one size of character and the scene the other (G swaps).
-// The knight, sitting cross-legged with his back against the trunk.
-// KNIGHT_ART gives the outline characters; a space is filled from the material
-// underneath it in KNIGHT, where '.' is empty.
-//  p plume  h/H helm  v visor  d shadow  a/A armor  g gauntlet  t/T tabard
-//  c cloak  b belt & boots
-const KNIGHT_ART = [
-  '        ,~,        ',
-  '       _/ \\_       ',
-  '      /     \\      ',
-  '      |     |      ',
-  '      \\  |  /      ',
-  "   .--'\\   /'--.   ",
-  '  /   \\ | | /   \\  ',
-  '  |   | | | |   |  ',
-  '  |   | | | |   |  ',
-  '  (  )=======(  )  ',
-  ' _/             \\_ ',
-  '(==)           (==)',
-  '  \'"-----------"\'  '
-];
-const KNIGHT = [
-  '........ppp........',
-  '.......hhhhh.......',
-  '......hHHhhhh......',
-  '......hvvvvvh......',
-  '......hhhdhhh......',
-  '...aaaadddddaaaa...',
-  '..aAAaadtTtdaaaaa..',
-  '..aAaaadtTtdaaaaa..',
-  '..aAaaadtTtdaaada..',
-  '..ggggbbbbbbbgggg..',
-  '.aaaaaaaAAaaaaaaaa.',
-  'bbbbaaaAaaaAaaabbbb',
-  '..ccccccccccccccc..'
-];
-const KW = KNIGHT[0].length, KH = KNIGHT.length;
-function overlay(rows) {                 // sparse row map -> full grid
-  const g = [];
-  for (let i = 0; i < KH; i++) g.push(rows[i] || '.'.repeat(KW));
-  return g;
-}
-const SCARF = {
-  5: '......sssssss......',
-  6: '........ss.........',
-  7: '.........s.........'
-};
-// seasonal touches on the knight: snow & a knitted scarf, a flower crown,
-// a little bluebird on his helm, an autumn scarf with a stray leaf
-const OVL = {
-  winter: overlay(Object.assign({}, SCARF, { 1: '.......nnnnn.......', 5: '...nnnsssssssnnn...' })),
-  spring: overlay({ 1: '.......FfFfF.......' }),
-  summer: overlay({ 0: '...........ky......' }),
-  fall: overlay(Object.assign({ 2: '..........l........' }, SCARF))
-};
-const OVLMAT = { s: 1, n: 1, f: 1, F: 1, l: 1, k: 1, y: 1 };
-const KCH = {
-  h: '#%#', H: '@', v: '=-', d: ':+', a: '#%', A: '@', g: '@', t: 'xX', T: '*', b: '=', c: '%X',
-  p: '~}', s: '#8', n: 'o*', f: '*', F: 'o', l: '&', k: '@', y: '>'
-};
-const METAL = { h: 1, H: 1, a: 1, A: 1, g: 1, d: 1 };
-
 function sprite(art, mat, mats) { return { w: mat[0].length, h: mat.length, art, mat, mats }; }
-const SWORD = sprite(
-  ['  .-.  ', '  (_)  ', '   H   ', '   H   ', 'o==#==o', '  | |  ', '  | |  ', '  | |  ', '  | |  '],
-  ['..yyy..', '..yyy..', '...l...', '...l...', 'yyyyyyy', '..sSs..', '..sSs..', '..sSs..', '..sSs..'],
-  { y: { ch: '#', col: [224, 182, 84] }, l: { ch: 'H', col: [118, 74, 42] }, s: { ch: '|', col: [168, 178, 200] }, S: { ch: ':', col: [226, 232, 244] } }
-);
-const SHIELD = sprite(
-  ['       ', '       ', '       ', '       ', '       ', '       ', '       '],
-  ['eeeeeee', 'errYuue', 'eYYYYYe', 'errYuue', '.erYue.', '..eYe..', '...e...'],
-  { e: { ch: '#', col: [110, 104, 100] }, r: { ch: '%X', col: [150, 38, 36] }, u: { ch: '%X', col: [44, 66, 140] }, Y: { ch: '+', col: [232, 190, 86] } }
-);
 const SNOWMAN = sprite(
   ['   ___   ', '  _|_|_  ', '  (o>o)  ', '  (~~~)  ', '\\-(   )-/', ' (  *  ) ', '(   *   )', '(       )', ' `-----\' '],
   ['...kkk...', '..kkkkk..', '..WkNkW..', '..WsssW..', 'bbWWWWWbb', '.WWWkWWW.', 'WWWWkWWWW', 'WWWWWWWWW', '.WWWWWWW.'],
@@ -362,6 +293,7 @@ function resize() {
   gl2.width = Math.ceil(W / 10); gl2.height = Math.ceil(H / 10);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   N = COLS * ROWS; NC = CC * CR;
+  figCell = new Uint8Array(N);
   cch = new Uint8Array(NC); crB = new Float32Array(NC); cgB = new Float32Array(NC); cbB = new Float32Array(NC);
   chB = new Uint8Array(N); rB = new Float32Array(N); gB = new Float32Array(N); bB = new Float32Array(N);
   dens = new Float32Array(N); lite = new Float32Array(N); woodM = new Uint8Array(N);
@@ -374,21 +306,19 @@ function resize() {
   settle(80);
 }
 
-// the knight sits against one side of the trunk with the lantern beside him;
-// the shield leans on the other side of the trunk, the sword stands just past it.
-// side = 1 puts the knight on the right of the trunk.
+// the knight sits against one side of the trunk, his greatsword planted by his feet
+// and the lantern just past it; the shield leans on the other side of the trunk.
+// side = 1 puts the knight on the right of the trunk, looking right.
 function propsAround(side) {
-  const D = side;
-  LY.face = D;
-  LY.knight = TR.x + D * (KW * CAX / 2 - 1.5);
-  LY.lantern = LY.knight + D * (KW * CAX / 2 + 2.5);
-  // find the trunk's edge where the top of the shield rests on it
-  const sh = SHIELD.w * CAX / 2, th = D * 0.13;
-  const f = (1 + (SHIELD.h * 2 - 1) / TR.s) / 51;
-  const w = 7 - 3.4 * f + (f < 0.1 ? 2.2 * (1 - f / 0.1) : 0);
-  const edge = TR.x + TR.dir * TR.s * Math.sin(f * Math.PI * 1.2) * 1.4 - D * TR.s * w / 2;
-  LY.shield = { x: edge - D * (sh * Math.cos(th) - 0.3), th };
-  LY.sword = { x: LY.shield.x - D * (sh + SWORD.w * CAX / 2 + 2.5), th: 0 };
+  // the trunk's edge at height h, on the side d
+  const edge = (h, d) => {
+    const f = (1 + h / TR.s) / 51, w = 7 - 3.4 * f + (f < 0.1 ? 2.2 * (1 - f / 0.1) : 0);
+    return TR.x + TR.dir * TR.s * Math.sin(f * Math.PI * 1.2) * 1.4 + d * TR.s * w / 2;
+  };
+  LY.face = side;
+  LY.knight = edge(12, side) - side * 1.2;
+  LY.lantern = LY.knight + side * 32;
+  LY.shield = edge(14, -side);
 }
 
 // build everything that depends on the scene and the screen size
@@ -406,7 +336,7 @@ function layout() {
       baseSurf[c] = GY + 0.7 * Math.sin(x * 0.045 + 1) + 0.45 * Math.sin(x * 0.13 + 2.2);
     }
   } else {
-    const poolL = WW * 0.08, poolR = WW * 0.69, cliffR = WW * 0.5;
+    const poolL = WW * 0.08, poolR = WW * 0.65, cliffR = WW * 0.5;
     const wfL = WW * 0.245, wfR = WW * 0.35;
     POOLR = GY - 7;
     TR = { x: WW * 0.83, y: POOLR - 1.5, s: 0.84, dir: -1 };
@@ -598,18 +528,18 @@ function spawn(t, extra) {
     [p.x, p.y] = randomLeafSpot();
     p.vy = 2.4 + rand() * 2.6;
     pal3(P.leaf, 0.35 + rand() * 0.6); p.col = [OR, OG, OB];
-    p.t = 'leaf';
+    p.t = 'leaf'; p.set = TUMBLE[(rand() * TUMBLE.length) | 0];
   } else if (t === 'petal') {
     if (rand() < 0.75 && P.leafAmt > 0.3) [p.x, p.y] = randomLeafSpot();
     else { p.x = rand() * WW; p.y = OY - 2; }
-    p.vy = 1.6 + rand() * 1.8;
+    p.vy = 1.6 + rand() * 1.8; p.set = PETALS[(rand() * PETALS.length) | 0];
     pal3([[236, 134, 176], [255, 190, 215], [255, 240, 246]], rand()); p.col = [OR, OG, OB];
   } else if (t === 'firefly') {
     if (SCENE === 'waterfall' && rand() < 0.5) { p.x = LY.poolL + rand() * (LY.poolR - LY.poolL); p.y = POOLR - 2 - rand() * 18; }
     else { p.x = TR.x + (rand() - 0.5) * 150 * TR.s; p.y = TR.y - 2 - rand() * 36; }
     p.max = 6 + rand() * 9;
   } else if (t === 'puff') {
-    p.x = extra[0] + LY.face * (1 + rand() * 1.5); p.y = extra[1] + (rand() - 0.5); p.max = 2 + rand() * 1; p.vx = 3.4 + rand() * 2.2;
+    p.x = extra[0] + LY.face * (0.6 + rand()); p.y = extra[1] - rand(); p.max = 2.4 + rand() * 1.2; p.vx = 0.5 + rand() * 1.5;
   } else if (t === 'spray') {
     p.x = LY.wfL + rand() * (LY.wfR - LY.wfL); p.y = POOLR - 0.5;
     p.vx = (rand() - 0.5) * 9; p.vy = -(3 + rand() * 7); p.max = 3;
@@ -646,16 +576,16 @@ function updateParts(dt) {
     } else if (p.t === 'leaf') {
       const s = T * p.f + p.ph;
       p.x += (WIND * 4 + Math.sin(s) * 2.3) * dt; p.y += (p.vy + Math.cos(s * 1.3) * 1.3) * dt;
-      p.ch = cc('/-\\|'[((Math.floor(s * 1.7) % 4) + 4) % 4]);
+      p.ch = cc(p.set[Math.floor(s * 1.7) % p.set.length]);
     } else if (p.t === 'petal') {
       const s = T * p.f + p.ph;
       p.x += (WIND * 3.4 + 1 + Math.sin(s) * 2) * dt; p.y += (p.vy + Math.cos(s * 1.6) * 1.1) * dt;
-      p.ch = cc("'`,.~"[((Math.floor(s * 1.3) % 5) + 5) % 5]);
+      p.ch = cc(p.set[Math.floor(s * 1.3) % p.set.length]);
     } else if (p.t === 'firefly') {
       p.x += ((vnoise(p.ph * 9, T * 0.45) - 0.5) * 8 + WIND * 0.6) * dt;
       p.y += (vnoise(p.ph * 9 + 17, T * 0.45) - 0.5) * 5.5 * dt;
     } else if (p.t === 'puff') {
-      p.y -= (0.8 + p.age * 1.1) * dt; p.x += (p.vx * LY.face * Math.max(0.35, 1 - p.age * 0.4) + WIND * 0.9) * dt;
+      p.y -= (2.6 + p.age * 0.9) * dt; p.x += (p.vx * LY.face * Math.max(0.35, 1 - p.age * 0.4) + WIND * 0.9) * dt;
     } else if (p.t === 'spray') {
       p.vy += 15 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     } else if (p.t === 'float') {
@@ -674,7 +604,7 @@ function updateParts(dt) {
           const water = isPool[c] && cliffTop[c] >= NONE;
           if (water) {
             // leaves and petals float away on the pool
-            if (p.t !== 'snow' && P.frozen < 0.3) { p.t = 'float'; p.age = 0; p.max = 7 + rand() * 6; p.ch = p.t === 'float' ? 126 : p.ch; alive = true; }
+            if (p.t !== 'snow' && P.frozen < 0.3) { p.t = 'float'; p.age = 0; p.max = 7 + rand() * 6; alive = true; }
           } else if (p.t === 'snow') {
             snowPile[c] = Math.min(2.4, snowPile[c] + 0.03);
             if (c > 0) snowPile[c - 1] = Math.min(2.4, snowPile[c - 1] + 0.012);
@@ -1032,7 +962,7 @@ function drawGrass() {
         if (k + 1 > lp && hash(c, k + 50) > lp - k) break;
         const h = hash(c * 3, k + 7);
         pal3([[110, 55, 10], [204, 124, 30], [248, 194, 86]], 0.35 + h * 0.6 - k * 0.1);
-        put(c, base - k, cc('~^&%'[(hash(c, k) * 4) | 0]), OR * P.ambient[0], OG * P.ambient[1], OB * P.ambient[2]);
+        put(c, base - k, cc('&avyx%YoX^'[(hash(c, k) * 10) | 0]), OR * P.ambient[0], OG * P.ambient[1], OB * P.ambient[2]);
       }
     }
     // grass
@@ -1220,42 +1150,6 @@ function drawSprite(sp, px, py, th, pixFn, colFn, charFn, big) {
   }
 }
 
-// The same sprite drawn at the same size in small characters: every cell of it
-// becomes a 2x2 block. An outline character keeps its shape across the block
-// (L = the line, F = filled with the material, . = empty), q is the quarter:
-// 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
-function quarter(a, left, q) {
-  switch (a) {
-    case '/': return (left ? '.LLF' : 'FLL.')[q];
-    case '\\': return (left ? 'LF.L' : 'L.FL')[q];
-    case '|': return (left ? 'LFLF' : 'FLFL')[q];
-    case '(': case '[': return 'LFLF'[q];
-    case ')': case ']': return 'FLFL'[q];
-    case '_': return '..LL'[q];
-    case ',': case '.': return (left ? '..FL' : '..LF')[q];
-    case "'": case '"': case '`': return (left ? 'FL..' : 'LF..')[q];
-    default: return 'L';
-  }
-}
-// sp: { w, h } in sprite cells; matAt(sx,sy) -> material or '.'; artAt(sx,sy) -> outline char or ' ';
-// colFn(m,sx,sy) sets OR/OG/OB; fillAt(m,fx,fy) -> the char for a filled small cell
-function drawSprite2x(sp, px, py, th, matAt, artAt, colFn, fillAt) {
-  drawSprite({ w: sp.w * 2, h: sp.h * 2 }, px, py, th,
-    (fx, fy) => {
-      const sx = fx >> 1, sy = fy >> 1, m = matAt(sx, sy);
-      if (m === '.') return '.';
-      const a = artAt(sx, sy);
-      if (a === ' ') return m;
-      return quarter(a, sx < sp.w / 2, (fx & 1) + (fy & 1) * 2) === '.' ? '.' : m;
-    },
-    (m, fx, fy) => colFn(m, fx >> 1, fy >> 1),
-    (m, fx, fy) => {
-      const sx = fx >> 1, sy = fy >> 1, a = artAt(sx, sy);
-      if (a !== ' ' && quarter(a, sx < sp.w / 2, (fx & 1) + (fy & 1) * 2) === 'L') return cc(a);
-      return fillAt(m, fx, fy);
-    }, false);
-}
-
 // a little snow on top of whatever the last sprite drew
 function snowCap(amount) {
   if (amount < 0.02) return;
@@ -1271,19 +1165,13 @@ const groundAt = x => surf[clamp(Math.floor(x / ASP), 0, COLS - 1)];
 // (big cells are two rows tall)
 const standTop = (x, h, big) => big ? Math.floor(groundAt(x)) + 1.5 - h * 2 : Math.floor(groundAt(x)) + 1 - h;
 
-// a prop in one size of character; up2 draws a big-cell sprite in small characters
-function drawProp(sp, x, th, snowcap, keep, big, up2) {
+function drawProp(sp, x, th, snowcap, keep, big) {
   if (x < 2 || x > WW - 2) return;
   const amb = P.ambient;
-  const matAt = (sx, sy) => (keep === undefined || hash(sx * 5, sy * 3 + 1) < keep ? sp.mat[sy][sx] : '.');
-  const colFn = (m, sx) => { const col = sp.mats[m].col; const k = 1.08 - (sx / sp.w) * 0.25; OR = col[0] * k * amb[0]; OG = col[1] * k * amb[1]; OB = col[2] * k * amb[2]; };
-  const fill = (m, a, b) => { const s = sp.mats[m].ch; return cc(s[(hash(a * 13 + b, b * 7 + 3) * s.length) | 0]); };
-  if (up2) {
-    drawSprite2x(sp, x, standTop(x, sp.h * 2, false), th, matAt, (sx, sy) => sp.art[sy][sx], colFn, (m, fx, fy) => fill(m, fx, fy));
-  } else {
-    drawSprite(sp, x, standTop(x, sp.h, big), th, matAt, colFn,
-      (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); return fill(m, sx, sy); }, big);
-  }
+  drawSprite(sp, x, standTop(x, sp.h, big), th,
+    (sx, sy) => (keep === undefined || hash(sx * 5, sy * 3 + 1) < keep ? sp.mat[sy][sx] : '.'),
+    (m, sx) => { const col = sp.mats[m].col; const k = 1.08 - (sx / sp.w) * 0.25; OR = col[0] * k * amb[0]; OG = col[1] * k * amb[1]; OB = col[2] * k * amb[2]; },
+    (m, sx, sy) => { const a = sp.art[sy][sx]; if (a !== ' ') return cc(a); const s = sp.mats[m].ch; return cc(s[(hash(sx * 13 + sy, sy * 7 + 3) * s.length) | 0]); }, big);
   snowCap(snowcap);
 }
 
@@ -1309,40 +1197,273 @@ function drawLantern(lc) {
   snowCap(P.branchSnow);
 }
 
-// the knight, resting against the trunk: big characters, or small ones at the same size
-let knightInfo = null;
-function drawKnight() {
-  const big = !BIGSCENE;
-  const x = LY.knight, top = standTop(x, big ? KH : KH * 2, big);
-  const plumeShift = Math.round(clamp(-WIND * 1.5, -2, 2));
-  const GL = ((T * 5) % 60) - 14;
-  const kn = P.knight;
-  const shiftX = (sx, sy) => sy <= 0 ? clamp(sx - plumeShift, 0, KW - 1) : sx;
-  const matAt = (sx, sy) => {
-    const h = hash(sx * 7 + 1, sy * 5 + 2), sxx = shiftX(sx, sy);
-    const ov = (h < E ? OVL[toKey] : OVL[fromKey])[sy][sxx];
-    return ov !== '.' ? ov : KNIGHT[sy][sxx];
+// ---------- the knight ----------
+// He is built from shapes (armor plates, cloth, blade) in his own coordinates:
+// back against the trunk at x = 0, ground at y = 0, up is -y, looking towards +x.
+// The shapes are painted back to front into a small buffer of materials and
+// brightness, which then becomes characters of whichever size he is drawn in.
+//  a armor  g gauntlet  T gold trim  v visor slit  e eyes  c cape  t tabard
+//  b leather  w blade  p plume  s scarf  f/F flowers  l leaf  k/y bluebird
+//  R shield rim  r/u shield field
+const FMAX = 9000;
+const figM = new Array(FMAX).fill(''), figB = new Float32Array(FMAX);
+let FG = { w: 0, h: 0, c0: 0, r0: 0, AX: 1, AY: 1, ox: 0, gy: 0, face: 1, big: false };
+let SD = 0, SNX = 0, SNY = 0;                // signed distance to the edge, and the surface direction
+
+function cap(x1, y1, r1, x2, y2, r2) {       // a tapered limb
+  const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1e-6, R = Math.max(r1, r2);
+  return {
+    x0: Math.min(x1, x2) - R, x1: Math.max(x1, x2) + R, y0: Math.min(y1, y2) - R, y1: Math.max(y1, y2) + R,
+    at(x, y) {
+      const t = clamp(((x - x1) * dx + (y - y1) * dy) / L2, 0, 1), r = r1 + (r2 - r1) * t;
+      const qx = x - x1 - dx * t, qy = y - y1 - dy * t;
+      SD = Math.hypot(qx, qy) - r; SNX = qx / r; SNY = qy / r;
+    }
   };
-  const colFn = (m, sx, sy) => {
-    const col = kn[m];
-    const k = 1.12 - (sx / KW) * 0.28;
-    const g = METAL[m] ? Math.exp(-((sx * 0.9 + sy * 0.6 - GL) ** 2) / 4) * 0.3 : 0;
-    OR = col[0] * k + 255 * g; OG = col[1] * k + 250 * g; OB = col[2] * k + 235 * g;
+}
+function ell(cx, cy, rx, ry) {               // a round plate
+  return {
+    x0: cx - rx, x1: cx + rx, y0: cy - ry, y1: cy + ry,
+    at(x, y) { SNX = (x - cx) / rx; SNY = (y - cy) / ry; SD = (Math.hypot(SNX, SNY) - 1) * Math.min(rx, ry); }
   };
-  const fill = (m, a, b) => { const s = KCH[m]; return cc(s[(hash(a * 13 + b, b * 7 + 3) * s.length) | 0]); };
-  if (big) {
-    drawSprite({ w: KW, h: KH }, x, top, 0, matAt, colFn, (m, sx, sy) => {
-      const a = KNIGHT_ART[sy][shiftX(sx, sy)];
-      if (a !== ' ' && !OVLMAT[m]) return cc(a);
-      return fill(m, sx, sy);
-    }, true);
-  } else {
-    drawSprite2x({ w: KW, h: KH }, x, top, 0, matAt,
-      (sx, sy) => { const m = matAt(sx, sy); return OVLMAT[m] ? ' ' : KNIGHT_ART[sy][shiftX(sx, sy)]; },
-      colFn, (m, fx, fy) => fill(m, fx, fy));
+}
+function poly(...p) {                        // any flat plate: x,y, x,y, ...
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+  return {
+    x0, x1, y0, y1,
+    at(x, y) {
+      let inside = false, d = 1e9;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const ax = p[j], ay = p[j + 1], bx = p[i], by = p[i + 1];
+        if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+        const ex = bx - ax, ey = by - ay, t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1e-6), 0, 1);
+        d = Math.min(d, Math.hypot(x - ax - ex * t, y - ay - ey * t));
+      }
+      SD = inside ? -d : d; SNX = (x - cx) / hw * 0.8; SNY = (y - cy) / hh * 0.8;
+    }
+  };
+}
+
+function figStart(ox, gy, face, x0, x1, y0) {
+  const big = !BIGSCENE, AX = big ? CAX : ASP, AY = big ? 2 : 1;
+  ox = Math.round(ox / AX) * AX;             // stay on the grid, so fine details never shimmer
+  const wx0 = face > 0 ? ox + x0 : ox - x1;
+  FG = { ox, gy, face, big, AX, AY, c0: Math.floor(wx0 / AX) - 1, r0: Math.floor((gy + y0) / AY) - 1, w: Math.ceil((x1 - x0) / AX) + 3, h: Math.ceil((2 - y0) / AY) + 3 };
+  FG.h = Math.min(FG.h, Math.floor(FMAX / FG.w));
+  for (let i = 0; i < FG.w * FG.h; i++) figM[i] = '';
+}
+// paint one shape. o.b base brightness, o.n how round it looks, o.sh = 0 for no
+// shadow on what is behind it, o.on season test, o.tex extra shading by place
+function paint(mat, s, o = {}) {
+  const { ox, gy, face, AX, AY, c0, r0, w, h, big } = FG;
+  const base = o.b === undefined ? 0.5 : o.b, amp = o.n === undefined ? 0.5 : o.n, m0 = o.sh === 0 ? 0 : 0.9;
+  const xa = ox + face * (face > 0 ? s.x0 : s.x1), xb = ox + face * (face > 0 ? s.x1 : s.x0);
+  const ca = Math.max(0, Math.floor((xa - m0) / AX) - c0), cb = Math.min(w - 1, Math.floor((xb + m0) / AX) - c0);
+  const ra = Math.max(0, Math.floor((gy + s.y0 - m0) / AY) - r0), rb_ = Math.min(h - 1, Math.floor((gy + s.y1 + m0) / AY) - r0);
+  const grow = big ? 0.4 : 0;                // big characters must not lose thin parts
+  for (let r = ra; r <= rb_; r++) for (let c = ca; c <= cb; c++) {
+    const x = ((c0 + c + 0.5) * AX - ox) * face, y = (r0 + r + 0.5) * AY - gy, i = r * w + c;
+    s.at(x, y);
+    if (o.on && !o.on[pick(hash(c * 7 + 1, r * 5 + 2))]) continue;
+    if (SD > grow) { if (SD < m0 && figM[i]) figB[i] *= 0.55; continue; }
+    // light falls from the upper left, whichever way he faces
+    let b = base - amp * (SNX * face * 0.45 + SNY * 0.8);
+    if (o.tex) b += o.tex(x, y);
+    figM[i] = typeof mat === 'string' ? mat : mat(x, y);
+    figB[i] = b;
   }
-  // the slit of his visor, where his breath comes out
-  knightInfo = { visor: [x, top + 7] };
+}
+
+const FCH = {
+  a: ':+xX%#%@@', g: ':+xX%#@@', T: '+*##', v: '.', e: '@', c: ':+xX%X#', t: ':xX%#', b: '=xX#', w: ':|!H#',
+  p: '~{}S&', s: '=%8#', f: '*', F: 'o', l: '&', k: '%@', y: '=', R: ':=+#', r: 'xX%', u: 'xX%', n: 'o*'
+};
+const SHINY = { a: 1, g: 1, w: 1, R: 1 };
+const NOSNOW = { p: 1, s: 1, e: 1, w: 1, k: 1, y: 1, v: 1 };
+const EYES = { winter: [130, 215, 255], spring: [255, 150, 210], summer: [255, 224, 100], fall: [255, 120, 36] };
+const tint = (c, k, add = 0) => [c[0] * k + add, c[1] * k + add, c[2] * k + add];
+const mixC = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function ramps() {
+  const kn = P.knight, cloth = c => [tint(c, 0.22), tint(c, 0.85), tint(c, 1.35, 18)];
+  const eye = mixC(EYES[fromKey], EYES[toKey], E);
+  const R = {
+    a: [tint(kn.d, 0.25), tint(kn.a, 0.6), tint(kn.A, 1.08)], g: [tint(kn.d, 0.3), tint(kn.g, 0.85), kn.A],
+    T: [[60, 38, 12], [190, 138, 56], [255, 226, 140]], w: [[52, 60, 80], [150, 162, 188], [246, 250, 255]],
+    v: [kn.v, kn.v, kn.v], e: [eye, eye, eye],
+    R: [[40, 40, 48], [128, 126, 132], [226, 226, 234]], r: cloth([168, 38, 36]), u: cloth([46, 70, 156])
+  };
+  for (const m of ['c', 't', 'b', 'p', 's', 'f', 'F', 'l', 'k', 'y']) R[m] = cloth(kn[m]);
+  return R;
+}
+// turn the painted shapes into characters
+function figEnd(RAMP, glint) {
+  const { c0, r0, w, h, big } = FG, putFn = big ? putC : put, at = (r, c) => r < 0 || r >= h || c < 0 || c >= w ? '' : figM[r * w + c];
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const i = r * w + c, m = figM[i];
+    if (!m) continue;
+    const b = clamp(figB[i], 0, 1);
+    pal3(RAMP[m], b);
+    if (SHINY[m] && glint !== undefined) {
+      const k = Math.exp(-((c * FG.AX + r * FG.AY * 0.6 - glint) ** 2) / 3) * 0.35 * b;
+      OR += 255 * k; OG += 250 * k; OB += 235 * k;
+    }
+    const set = FCH[m];
+    let ch = set[Math.min(set.length - 1, (b * set.length) | 0)];
+    if (m === 'a' || m === 'g' || m === 'R') {
+      // follow the outline of the armor
+      const L = !at(r, c - 1), Rr = !at(r, c + 1), U = !at(r - 1, c), D = !at(r + 1, c);
+      if ((U && L) || (D && Rr)) ch = '/'; else if ((U && Rr) || (D && L)) ch = '\\';
+      else if (L || Rr) ch = '|';
+    }
+    const cell = putFn(c0 + c, r0 + r, cc(ch), OR, OG, OB);
+    if (cell >= 0) figCell[cell] = 1;
+    // snow settles on whatever faces up
+    if (P.branchSnow > 0.02 && !NOSNOW[m] && !at(r - 1, c) && hash(c0 + c, 77) < P.branchSnow * 0.8) {
+      const k = 0.85 + hash(c0 + c, 5) * 0.15;
+      putFn(c0 + c, r0 + r, hash(c0 + c, 6) < 0.6 ? 111 : 42, 232 * k, 240 * k, 255 * k);
+    }
+  }
+}
+
+let knightInfo = null;
+const IN = { scarf: { winter: 1, fall: 1 }, spring: { spring: 1 }, summer: { summer: 1 }, fall: { fall: 1 } };
+function drawKnight(lights) {
+  const F = LY.face, gy = Math.floor(groundAt(LY.knight + F * 8)) + 1, w = clamp(WIND * F, -1.6, 1.6);
+  const RAMP = ramps(), glint = ((T * 9) % 110) - 20;
+  figStart(LY.knight, gy, F, -17, 31, -37);
+
+  // --- the cape, down his back and torn along the ground
+  const fl = i => Math.sin(T * 1.5 + i * 1.9) * 0.35 + w * 0.3;
+  paint('c', poly(4, -20.5, 0.4, -20.4, -1.8, -15, -3 + fl(0) * 0.4, -8.5, -6.4 + fl(1) * 0.5, -3.4, -11.5 + fl(2), -0.9, -9.4, -1.1, -9.8 + fl(3), 0.4,
+    -7, -0.7, -5.8 + fl(4), 0.6, -3.4, -0.6, -1.8, 0.6, 1, -0.3, 6, 0.4, 7, -5, 5, -13),
+  { b: 0.42, n: 0.35, sh: 0, tex: (x, y) => 0.24 * Math.sin(x * 1.9 + y * 0.45) });
+
+  // --- the far leg, stretched out, in shadow
+  const far = { b: 0.17, n: 0.34 };
+  paint('a', cap(5, -3.4, 2.4, 15.5, -4.2, 1.9), far);
+  paint('a', cap(15.5, -4.2, 1.8, 24, -1.9, 1.3), far);
+  paint('a', ell(15.6, -4.4, 2, 2), { b: 0.24, n: 0.36 });
+  paint('a', poly(22.6, 0.3, 22.8, -3, 25, -3.2, 27.6, -7.2, 28.6, -6.6, 27.6, -2.4, 26.2, 0.3), far);
+
+  // --- the greatsword, planted upright
+  const SX = 20.4;
+  paint('w', poly(SX - 1.3, -21.4, SX + 1.3, -21.4, SX + 1.3, 0.4, SX - 1.3, 0.4),
+    { b: 0.62, n: 0, tex: x => (Math.abs(x - SX) < 0.34 ? -0.36 : x < SX ? 0.26 : -0.08) });
+  paint('b', cap(SX, -22, 0.75, SX, -29.6, 0.7), { b: 0.5, n: 0.3, tex: (x, y) => (Math.floor(-y) % 2 ? 0.22 : -0.12) });
+  paint('T', cap(SX - 4.6, -21.2, 0.7, SX + 4.6, -21.2, 0.7), { b: 0.62 });
+  paint('T', cap(SX - 4.7, -21.4, 0.8, SX - 5.2, -20.2, 0.6), { b: 0.6, sh: 0 });
+  paint('T', cap(SX + 4.7, -21.4, 0.8, SX + 5.2, -20.2, 0.6), { b: 0.6, sh: 0 });
+  paint('T', ell(SX, -31, 1.5, 1.6), { b: 0.66 });
+  // spring winds a flowering vine around the blade; a bluebird rests on the guard in summer
+  for (let i = 0; i < 5; i++) {
+    const vx = SX + (i % 2 ? 1 : -1) * 1.1, vy = -4 - i * 3.6;
+    paint('l', cap(SX - (i % 2 ? 1 : -1) * 1.3, vy + 2.4, 0.5, vx, vy, 0.5), { on: IN.spring, sh: 0, b: 0.6 });
+    paint(i % 2 ? 'f' : 'F', ell(vx, vy, 0.9, 0.9), { on: IN.spring, sh: 0, b: 0.75 });
+  }
+  const hop = Math.sin(T * 0.9) > 0.93 ? -1 : 0;
+  paint('k', ell(SX + 3.4, -23.2 + hop, 1.6, 1.2), { on: IN.summer, b: 0.6 });
+  paint('k', cap(SX + 2, -23.2 + hop, 0.6, SX + 0.9, -22.2 + hop, 0.4), { on: IN.summer, sh: 0, b: 0.4 });
+  paint('k', ell(SX + 4.6, -24.7 + hop, 1.1, 1.1), { on: IN.summer, sh: 0, b: 0.75 });
+  paint('y', cap(SX + 5.8, -24.6 + hop, 0.5, SX + 6.5, -24.5 + hop, 0.4), { on: IN.summer, sh: 0, b: 0.8 });
+
+  // --- the far arm, reaching up to the grip
+  paint('a', cap(7.5, -17.4, 1.8, 13.4, -17.8, 1.5), { b: 0.32, n: 0.38 });
+  paint('a', cap(13.4, -17.8, 1.4, 18.9, -24.2, 1.2), { b: 0.4, n: 0.42 });
+  paint('a', ell(13.4, -17.6, 1.9, 1.9), { b: 0.42, n: 0.4 });
+  paint('g', ell(SX, -25.4, 2, 1.9), { b: 0.55, tex: (x, y) => (Math.floor(-y + 0.5) % 2 ? 0.12 : -0.16) });
+
+  // --- body: tabard, breastplate, belt
+  paint('t', poly(0.6, -9, 8.4, -9.4, 9, -4.6, 8.4, -0.4, 6.8, 0.3, 5, -0.6, 3, 0.3, 0.2, -0.3), { b: 0.46, n: 0.3, tex: x => 0.2 * Math.sin(x * 2.1) });
+  paint('a', poly(0.4, -13, 0.8, -18.6, 4, -20.2, 8, -19.2, 10.6, -16, 11.2, -13.2, 9.6, -10.4, 8.4, -8.8, 1.2, -8.6),
+    { b: 0.52, n: 0.6, tex: (x, y) => (Math.abs(y + 11.2 + (x - 5) * 0.12) < 0.5 ? -0.25 : 0) });
+  paint('T', cap(1, -8.8, 0.65, 8.9, -9.2, 0.65), { b: 0.55 });
+  paint('T', ell(8.4, -9.1, 1.1, 1.1), { b: 0.75, sh: 0 });
+
+  // --- the near leg, knee drawn up
+  paint('a', cap(5, -4.4, 2.6, 14.6, -11.8, 2.1), { b: 0.52, n: 0.7 });
+  paint('a', poly(1.8, -8, 7, -9.4, 9.8, -7.6, 7.4, -3.6, 2.6, -3), { b: 0.52, n: 0.5, tex: (x, y) => (Math.floor((x * 0.6 - y) / 1.7) % 2 ? 0.1 : -0.14) });
+  paint('a', cap(15.2, -11.2, 2, 16.4, -2.6, 1.4), { b: 0.52, n: 0.7 });
+  paint('a', poly(13.8, 0.4, 14.2, -2.9, 17.6, -3, 20.4, -1.7, 24.4, -0.5, 24.6, 0.4), { b: 0.5, n: 0.45, tex: x => (Math.floor(x / 1.4) % 2 ? 0.12 : -0.12) });
+  paint('a', ell(15.3, -12.2, 2.6, 2.5), { b: 0.56, n: 0.6 });
+  paint('T', ell(15.8, -12, 0.95, 0.95), { b: 0.75, sh: 0 });
+
+  // --- helm, drawn before the near shoulder: a long pointed visor and a burning slit
+  paint('a', cap(3.6, -20.4, 1.5, 8.2, -20.2, 1.5), { b: 0.4, n: 0.5 });
+  // the plume streams back from the crest
+  let px = 5.2, py = -30.2;
+  for (let i = 1; i <= 9; i++) {
+    const nx = 5.2 - i * 1.55 + w * i * 0.22, ny = -30.6 + i * i * 0.13 + Math.sin(T * 2.3 - i * 0.75) * 0.11 * i - Math.abs(w) * i * 0.12;
+    paint('p', cap(px, py, 1.5 - i * 0.08, nx, ny, 1.45 - i * 0.13), { b: 0.55, n: 0.42, sh: i === 1 ? 0 : 0.9, tex: (x, y) => 0.16 * Math.sin(x * 1.7 - y * 2.2) });
+    px = nx; py = ny;
+  }
+  paint('a', poly(2.7, -21, 2.4, -25, 3.6, -28.2, 6.2, -29.6, 8.8, -28.2, 9.8, -25.4, 9, -21), { b: 0.54, n: 0.62 });
+  paint('T', cap(3.4, -28.2, 0.5, 6.4, -29.8, 0.6), { b: 0.7, sh: 0 });
+  paint('a', poly(7, -27.6, 9.6, -27, 11.4, -25.4, 15.2, -22.7, 11.4, -20.7, 7.4, -20.2), { b: 0.6, n: 0.6 });
+  paint('T', cap(7, -27.5, 0.45, 7.2, -20.6, 0.45), { b: 0.62, sh: 0 });
+  paint('v', cap(8.3, -25.4, 0.85, 11.2, -25, 0.7), { sh: 0 });
+  paint('v', ell(10.2, -22.4, 0.4, 0.55), { sh: 0 });
+  paint('v', ell(11.9, -22.4, 0.4, 0.55), { sh: 0 });
+  paint('e', cap(9.2, -25.5, 0.5, 10.7, -25.4, 0.5), { sh: 0, b: 1 });
+  // a crown of blossoms in spring
+  for (let i = 0; i < 5; i++) paint(['f', 'l', 'F', 'l', 'f'][i], ell(2.9 + i * 1.5, -26.9 - Math.sin(i / 4 * 3.1) * 0.9, 1, 0.8), { on: IN.spring, sh: 0, b: 0.72 });
+
+  // --- a scarf against the cold, its torn end lifting in the wind
+  paint('s', cap(2.9, -20.3, 1.5, 9, -19.9, 1.4), { on: IN.scarf, b: 0.55, tex: x => (Math.floor(x) % 2 ? 0.12 : -0.1) });
+  let qx = 8.4, qy = -19.4;
+  for (let i = 1; i <= 5; i++) {
+    const nx = 8.4 + i * (0.5 + w * 0.35) + Math.sin(T * 2 - i * 0.8) * 0.12 * i, ny = -19.4 + i * (1.35 - Math.abs(w) * 0.25);
+    paint('s', cap(qx, qy, 1.1, nx, ny, 0.95), { on: IN.scarf, b: 0.5, sh: i === 1 ? 0 : 0.9, tex: (x, y) => (Math.floor(y) % 2 ? 0.14 : -0.1) });
+    qx = nx; qy = ny;
+  }
+
+  // --- the near arm, resting over the raised knee
+  paint('a', cap(4.2, -16.8, 2, 7, -11.6, 1.7), { b: 0.5, n: 0.55 });
+  paint('a', cap(7, -11.8, 1.7, 14.6, -15.5, 1.4), { b: 0.54, n: 0.6 });
+  paint('a', poly(5, -12.4, 7.4, -9.6, 3.4, -7.8), { b: 0.5, n: 0.5 });
+  paint('a', ell(7, -11.6, 2.1, 2), { b: 0.58, n: 0.6 });
+  paint('T', cap(13, -16.6, 0.5, 13.8, -13.6, 0.5), { b: 0.6, sh: 0 });
+  paint('g', cap(15.2, -15.6, 1.7, 17.6, -14.8, 1.4), { b: 0.56, n: 0.55 });
+  paint('g', cap(17.9, -14.4, 0.9, 18.6, -11.8, 0.65), { b: 0.5, n: 0.5 });
+
+  // --- the shoulder: stacked plates edged in gold, with spikes
+  paint('a', poly(1.2, -19, -3.4, -24.4, 4, -20.8), { b: 0.62, n: 0.5 });
+  paint('a', poly(-0.2, -17, -4.8, -19.6, 1.4, -19.6), { b: 0.55, n: 0.5 });
+  for (const [cx, cy, rx, ry] of [[4.6, -14.6, 3.1, 1.9], [4.4, -16.2, 3.7, 2.3], [4, -18, 4.2, 2.9]]) {
+    paint('T', ell(cx, cy, rx, ry), { b: 0.55, n: 0.4 });
+    paint('a', ell(cx, cy - 0.8, rx, ry - 0.35), { b: 0.58, n: 0.62, sh: 0 });
+  }
+  // autumn leaves caught in the armor
+  for (const [x, y] of [[2.4, -20.6], [5.4, -20.2], [13.6, -16.4], [8.6, -8.4], [6.2, -29.4]]) paint('l', ell(x, y, 0.9, 0.7), { on: IN.fall, sh: 0, b: 0.7 });
+  figEnd(RAMP, glint);
+
+  // where his breath comes out, and the glow behind the visor
+  const wx = FG.ox + F * 9.9, pulse = 0.75 + 0.25 * Math.sin(T * 1.3);
+  lights.push({ x: wx, y: gy - 25.4, rad: 4.5, col: RAMP.e[0], amt: 0.55 * pulse });
+  knightInfo = { visor: [FG.ox + F * 14.6, gy - 22.6] };
+}
+
+// his shield, leaning on the far side of the trunk
+function drawShield() {
+  const F = LY.face, th = 0.14, cs = Math.cos(th), sn = Math.sin(th), HW = 4.8, HT = 15.4;
+  const bx = -(HW * cs + HT * sn) + 0.5;     // its top corner touches the bark at x = 0
+  const gy = Math.floor(groundAt(LY.shield + F * bx)) + 1;
+  figStart(LY.shield, gy, F, -16, 3, -19);
+  const pts = [-4.8, -15.2, -2.4, -15.9, 0, -15.4, 2.4, -15.9, 4.8, -15.2, 4.7, -8.8, 3.2, -4, 0, 0.2, -3.2, -4, -4.7, -8.8];
+  const P2 = [];
+  for (let i = 0; i < pts.length; i += 2) P2.push(bx + pts[i] * cs - pts[i + 1] * sn, pts[i] * sn + pts[i + 1] * cs);
+  const u = (x, y) => (x - bx) * cs + y * sn, v = (x, y) => -(x - bx) * sn + y * cs;
+  const cut = (x, y) => Math.abs(u(x, y) * 0.8 + v(x, y) + 7.4) < 0.45 && u(x, y) > -3.4 && u(x, y) < 0.6 ? -0.4 : 0;
+  paint((x, y) => {
+    if (SD > -0.85) return 'R';
+    const a = u(x, y), b = v(x, y);
+    if (Math.abs(a) < 0.75 || Math.abs(b + 10.4) < 0.75) return 'T';
+    return (a < 0) === (b < -10.4) ? 'r' : 'u';
+  }, poly(...P2), { b: 0.52, n: 0.32, tex: cut });
+  paint('R', ell(bx + 10.4 * sn, -10.4 * cs, 1.7, 1.7), { b: 0.62, n: 0.6 });
+  figEnd(ramps());
 }
 
 // his breath in the cold: little clouds rising from the visor, in the knight's size of character
@@ -1354,10 +1475,14 @@ function drawBreath() {
     const ch = a < 0.25 ? 111 : a < 0.6 ? 126 : a < 0.85 ? 45 : 46;
     if (big) putC(Math.floor(p.x / CAX), Math.floor(p.y / 2), ch, 228 * k + 10, 236 * k + 10, 252 * k + 12);
     else {
-      // a puff is a small cluster of small characters
-      const c = Math.floor(p.x / ASP), r = Math.floor(p.y);
-      put(c, r, ch, 228 * k + 10, 236 * k + 10, 252 * k + 12);
-      if (a < 0.6) put(c + 1, r, a < 0.3 ? 111 : 126, 210 * k, 218 * k, 236 * k);
+      // a puff is a little cloud of small characters that spreads as it rises
+      const c = Math.floor(p.x / ASP), r = Math.floor(p.y), wide = 1 + Math.round(a * 2);
+      for (let dr = -1; dr <= 0; dr++) for (let dc = -wide; dc <= wide; dc++) {
+        const h = hash(dc + (p.ph * 90 | 0), dr + (p.f * 50 | 0));
+        if (h > 0.85 - a * 0.6 - (dr ? 0.2 : 0)) continue;
+        const b = k * (0.7 + h * 0.4);
+        put(c + dc, r + dr, a < 0.3 ? (h < 0.4 ? 79 : 111) : a < 0.65 ? (h < 0.3 ? 111 : 126) : h < 0.3 ? 126 : 46, 228 * b + 10, 236 * b + 10, 252 * b + 12);
+      }
     }
   }
 }
@@ -1420,7 +1545,18 @@ function stamp(base, offs, al, R, G, B) {
   const rgb = (b << 16) | (g << 8) | r;
   for (let k = 0; k < offs.length; k++) buf32[base + offs[k]] = (al[k] << 24) | rgb;
 }
-function clearCell(base, w, h) { for (let y = 0; y < h; y++) buf32.fill(0, base + y * PW, base + y * PW + w); }
+// the knight's cells get a faint backing in their own colour, so his armor looks
+// solid and nothing of the scene shows through
+let figCell = null;                          // which cells of his layer belong to him or his shield
+function stampSolid(base, cw, chh, offs, al, R, G, B) {
+  const r = Math.min(255, R), g = Math.min(255, G), b = Math.min(255, B), K = 0.3;
+  const back = ((255 << 24) | ((b * K) << 16) | ((g * K) << 8) | (r * K)) >>> 0;
+  for (let y = 0; y < chh; y++) buf32.fill(back, base + y * PW, base + y * PW + cw);
+  for (let k = 0; k < offs.length; k++) {
+    const t = K + (1 - K) * al[k] / 255;
+    buf32[base + offs[k]] = (255 << 24) | ((b * t) << 16) | ((g * t) << 8) | (r * t);
+  }
+}
 function flushSmall(over) {
   const rowF = CHPF * PW;
   for (let i = 0; i < N; i++) {
@@ -1429,9 +1565,9 @@ function flushSmall(over) {
     const c = i % COLS, row = (i / COLS) | 0;
     if (!over && cch[(row >> 1) * CC + (c >> 1)]) continue;
     const base = row * rowF + c * CWPF;
-    if (over) clearCell(base, CWPF, CHPF);
     const offs = glyphOff[ch];
-    if (offs) stamp(base, offs, glyphA[ch], rB[i], gB[i], bB[i]);
+    if (offs && over && figCell[i]) stampSolid(base, CWPF, CHPF, offs, glyphA[ch], rB[i], gB[i], bB[i]);
+    else if (offs) stamp(base, offs, glyphA[ch], rB[i], gB[i], bB[i]);
   }
 }
 function flushBig() {
@@ -1440,7 +1576,9 @@ function flushBig() {
     const ch = cch[i];
     if (!ch) continue;
     const offs = glyphOffB[ch];
-    if (offs) stamp(((i / CC) | 0) * rowB + (i % CC) * CWP, offs, glyphAB[ch], crB[i], cgB[i], cbB[i]);
+    const base = ((i / CC) | 0) * rowB + (i % CC) * CWP;
+    if (offs && !BIGSCENE && figCell[i]) stampSolid(base, CWP, CHP, offs, glyphAB[ch], crB[i], cgB[i], cbB[i]);
+    else if (offs) stamp(base, offs, glyphAB[ch], crB[i], cgB[i], cbB[i]);
   }
 }
 function flush() {
@@ -1477,14 +1615,11 @@ function render() {
     drawLantern(lc);
     drawParticles(lights);
     chB.fill(0);
-    drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow, undefined, false, true);
-    drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow, undefined, false, true);
-  } else {
-    drawProp(SHIELD, LY.shield.x, LY.shield.th, P.branchSnow, undefined, true);
-    drawProp(SWORD, LY.sword.x, LY.sword.th, P.branchSnow, undefined, true);
   }
   // the knight and his things, resting by the tree, on top
-  drawKnight();
+  figCell.fill(0);
+  drawShield();
+  drawKnight(lights);
   drawBreath();
   const L = { x: lc.x, y: lc.y, rad: 30, col: [255, 160, 70], amt: 0.75 * P.lantern * lc.flick };
   applyLight(L);
